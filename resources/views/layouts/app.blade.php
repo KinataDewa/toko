@@ -31,6 +31,8 @@
          'icon' => 'M12 8v4l3 2M21 12a9 9 0 11-18 0 9 9 0 0118 0z'],
         ['label' => 'Laporan', 'route' => 'reports.index', 'match' => ['reports.*'], 'roles' => ['owner'],
          'icon' => 'M4 20V10M10 20V4M16 20v-8M22 20H2'],
+        ['label' => 'Pengguna', 'route' => 'users.index', 'match' => ['users.*'], 'roles' => ['owner'],
+         'icon' => 'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z'],
     ];
 @endphp
 
