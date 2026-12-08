@@ -38,6 +38,8 @@ Route::middleware('auth')->group(function () {
 
         Route::get('/stok', [StockController::class, 'index'])->name('stock.index');
         Route::post('/stok/masuk', [StockController::class, 'store'])->name('stock.store');
+        Route::get('/stok/koreksi', [StockController::class, 'opname'])->name('stock.opname');
+        Route::post('/stok/koreksi', [StockController::class, 'adjust'])->name('stock.adjust');
 
         Route::post('/riwayat/{sale}/batal', [SaleController::class, 'cancel'])->name('sales.cancel');
 
