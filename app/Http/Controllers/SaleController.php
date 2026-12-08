@@ -6,6 +6,7 @@ use App\Models\Product;
 use App\Models\ProductUnit;
 use App\Models\Sale;
 use App\Models\StockMovement;
+use App\Services\LotService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -214,7 +215,15 @@ class SaleController extends Controller
             ]);
 
             foreach ($prepared as $row) {
-                $sale->items()->create([
+                // modal real: ambil dari lot paling lama dulu
+                $ambil = LotService::keluar(
+                    $row['product']->id,
+                    $row['qty_dasar'],
+                    (float) $row['product']->harga_beli
+                );
+                $modal = $ambil['modal'];
+
+                $item = $sale->items()->create([
                     'product_id' => $row['product']->id,
                     'nama' => $row['product']->nama,
                     'satuan' => $row['unit']->nama,
@@ -222,9 +231,19 @@ class SaleController extends Controller
                     'jumlah' => $row['jumlah'],
                     'qty_dasar' => $row['qty_dasar'],
                     'harga' => $row['harga'],
-                    'harga_beli' => (float) $row['product']->harga_beli,
+                    'harga_beli' => $row['qty_dasar'] > 0 ? round($modal / $row['qty_dasar'], 2) : 0, // rata-rata, hanya tampilan
+                    'modal' => $modal,
                     'subtotal' => $row['subtotal'],
                 ]);
+
+                foreach ($ambil['bagian'] as $b) {
+                    DB::table('sale_item_lots')->insert([
+                        'sale_item_id' => $item->id,
+                        'stock_lot_id' => $b['stock_lot_id'],
+                        'qty' => $b['qty'],
+                        'harga_beli' => $b['harga_beli'],
+                    ]);
+                }
 
                 StockMovement::create([
                     'product_id' => $row['product']->id,
@@ -280,6 +299,17 @@ class SaleController extends Controller
                 $sesudah = round($sebelum + $qty, 3);
 
                 $product->update(['stok' => $sesudah]);
+
+                // kembalikan ke lot asalnya (transaksi lama tanpa catatan lot -> lot baru dengan harga beli tersimpan)
+                $bagian = DB::table('sale_item_lots')->where('sale_item_id', $item->id)->get();
+                if ($bagian->isEmpty()) {
+                    $bagian = collect([(object) [
+                        'stock_lot_id' => null,
+                        'qty' => $qty,
+                        'harga_beli' => (float) $item->harga_beli,
+                    ]]);
+                }
+                LotService::kembalikan($product->id, $bagian);
 
                 StockMovement::create([
                     'product_id' => $product->id,

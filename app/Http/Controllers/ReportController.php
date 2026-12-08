@@ -37,7 +37,8 @@ class ReportController extends Controller
             ->whereDate('sales.created_at', '>=', $dari)
             ->whereDate('sales.created_at', '<=', $sampai);
 
-        $labaExpr = 'SUM(sale_items.subtotal - sale_items.harga_beli * sale_items.qty_dasar)';
+        // laba = penjualan - modal real (harga beli lot yang benar-benar terjual)
+        $labaExpr = 'SUM(sale_items.subtotal - sale_items.modal)';
 
         $omzet = (float) $sales()->sum('total');
         $jumlah = $sales()->count();
@@ -47,7 +48,7 @@ class ReportController extends Controller
             ->count();
 
         $ringkas = $items()
-            ->selectRaw("COALESCE($labaExpr, 0) as laba, COALESCE(SUM(CASE WHEN sale_items.harga_beli <= 0 THEN 1 ELSE 0 END), 0) as tanpa_modal")
+            ->selectRaw("COALESCE($labaExpr, 0) as laba, COALESCE(SUM(CASE WHEN sale_items.modal <= 0 THEN 1 ELSE 0 END), 0) as tanpa_modal")
             ->first();
         $laba = (float) $ringkas->laba;
         $tanpaModal = (int) $ringkas->tanpa_modal;
@@ -106,9 +107,15 @@ class ReportController extends Controller
             ->limit(10)
             ->get(['id', 'nama', 'stok', 'stok_minimum', 'satuan_dasar']);
 
+        // nilai stok yang masih ada, dengan modal aslinya per lot
+        $nilaiStok = (float) DB::table('stock_lots')
+            ->where('qty_sisa', '>', 0)
+            ->selectRaw('COALESCE(SUM(qty_sisa * harga_beli), 0) as nilai')
+            ->value('nilai');
+
         return view('reports.index', compact(
             'dari', 'sampai', 'urut', 'omzet', 'jumlah', 'batal', 'laba', 'tanpaModal',
-            'perMetode', 'perKategori', 'harian', 'maxOmzet', 'terlaris', 'menipis'
+            'perMetode', 'perKategori', 'harian', 'maxOmzet', 'terlaris', 'menipis', 'nilaiStok'
         ));
     }
 }

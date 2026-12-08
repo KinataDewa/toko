@@ -8,7 +8,7 @@ class SaleItem extends Model
 {
     protected $fillable = [
         'sale_id', 'product_id', 'nama', 'satuan', 'isi',
-        'jumlah', 'qty_dasar', 'harga', 'harga_beli', 'subtotal',
+        'jumlah', 'qty_dasar', 'harga', 'harga_beli', 'modal', 'subtotal',
     ];
 
     public function sale()

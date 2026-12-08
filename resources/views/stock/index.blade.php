@@ -2,22 +2,53 @@
     $input = 'mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm shadow-sm placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20';
     $label = 'block text-sm font-medium text-slate-700';
     $fmt = fn ($n) => rtrim(rtrim(number_format((float) $n, 3, ',', '.'), '0'), ',');
+    $rp = fn ($n) => 'Rp' . number_format((float) $n, 0, ',', '.');
     $tipeLabel = ['masuk' => 'Stok masuk', 'keluar' => 'Terjual', 'batal' => 'Batal jual', 'koreksi' => 'Koreksi'];
 @endphp
 
 <x-app-layout>
     <x-slot name="header">
         <h1 class="text-2xl font-bold tracking-tight text-slate-900">Stok masuk</h1>
-        <p class="text-sm text-slate-500">Catat barang yang datang. Pilih mau dihitung per slop, per bungkus, atau per bal.</p>
+        <p class="text-sm text-slate-500">Catat barang yang datang. Harga beli menempel pada stok yang masuk ini, harga jual berlaku untuk semua stok.</p>
     </x-slot>
 
     <script>
         function stockForm(products, oldRows) {
             return {
                 products: products,
-                rows: (oldRows && oldRows.length) ? oldRows : [{ product_id: '', unit_id: '', jumlah: '', harga_beli: '' }],
+                rows: [],
+
+                init() {
+                    const olds = (oldRows && oldRows.length) ? oldRows : [null];
+                    olds.forEach(o => this.rows.push(this.makeRow(o)));
+                },
+                makeRow(o) {
+                    const r = { product_id: '', unit_id: '', jumlah: '', harga_beli: '', prices: [] };
+                    if (!o) { return r; }
+                    r.product_id = o.product_id || '';
+                    r.unit_id = o.unit_id || '';
+                    r.jumlah = o.jumlah || '';
+                    r.harga_beli = (o.harga_beli === null || o.harga_beli === undefined) ? '' : o.harga_beli;
+                    r.prices = this.pricesFor(r.product_id, o.prices);
+                    return r;
+                },
+                // salinan tingkat harga jual produk (bisa diedit); old = isian sebelumnya kalau validasi gagal
+                pricesFor(productId, old) {
+                    const p = this.products.find(x => String(x.id) === String(productId));
+                    if (!p) { return []; }
+                    return p.units.map(u => ({
+                        id: u.id,
+                        nama: u.nama,
+                        isi: u.isi,
+                        tiers: u.prices.map((t, ti) => ({
+                            min_qty: t.min_qty,
+                            harga: (old && old[u.id] && old[u.id][ti] && old[u.id][ti].harga !== undefined) ? old[u.id][ti].harga : t.harga,
+                        })),
+                    }));
+                },
 
                 fmt(n) { return (Math.round(Number(n) * 1000) / 1000).toLocaleString('id-ID', { maximumFractionDigits: 3 }); },
+                rp(n) { return 'Rp' + Math.round(Number(n) || 0).toLocaleString('id-ID'); },
                 product(r) { return this.products.find(p => String(p.id) === String(r.product_id)); },
                 unitsOf(r) { const p = this.product(r); return p ? p.units : []; },
                 unit(r) { return this.unitsOf(r).find(u => String(u.id) === String(r.unit_id)); },
@@ -26,6 +57,7 @@
                 onProduct(r) {
                     const p = this.product(r);
                     r.unit_id = (p && p.units.length) ? p.units[p.units.length - 1].id : '';
+                    r.prices = this.pricesFor(r.product_id, null);
                     this.suggest(r);
                 },
                 setUnit(r, u) {
@@ -40,7 +72,22 @@
                     const u = this.unit(r);
                     return (u && r.jumlah) ? Number(r.jumlah) * u.isi : 0;
                 },
-                addRow() { this.rows.push({ product_id: '', unit_id: '', jumlah: '', harga_beli: '' }); },
+
+                // modal per satuan terkecil untuk stok yang masuk ini
+                beliDasar(r) {
+                    const p = this.product(r), u = this.unit(r);
+                    if (!p) { return 0; }
+                    if (r.harga_beli !== '' && r.harga_beli !== null && u) { return Number(r.harga_beli) / u.isi; }
+                    return p.harga_beli;
+                },
+                modalUnit(r, u) { return this.beliDasar(r) * u.isi; },
+                termurah(u) {
+                    if (!u.tiers.length) { return Infinity; }
+                    return Math.min(...u.tiers.map(t => Number(t.harga) || 0));
+                },
+                rugi(r, u) { return this.modalUnit(r, u) > 0 && this.termurah(u) + 0.0001 < this.modalUnit(r, u); },
+
+                addRow() { this.rows.push(this.makeRow(null)); },
                 removeRow(i) { this.rows.splice(i, 1); },
             };
         }
@@ -99,10 +146,10 @@
                                        :name="`items[${i}][jumlah]`" x-model="r.jumlah" required class="{{ $input }}">
                             </div>
 
-                            {{-- Harga beli (opsional) --}}
+                            {{-- Harga beli --}}
                             <div class="sm:col-span-3">
                                 <label class="{{ $label }}" x-text="unit(r) ? 'Harga beli / ' + unit(r).nama : 'Harga beli'"></label>
-                                <input type="number" step="any" min="0" inputmode="decimal" placeholder="opsional"
+                                <input type="number" step="any" min="0" inputmode="decimal" placeholder="kosong = harga beli produk"
                                        :name="`items[${i}][harga_beli]`" x-model="r.harga_beli" class="{{ $input }}">
                             </div>
 
@@ -125,6 +172,36 @@
                                     <span x-show="! product(r)" class="py-2 text-sm text-slate-400">Pilih produk dulu.</span>
                                 </div>
                             </div>
+
+                            {{-- Harga jual --}}
+                            <div class="sm:col-span-12" x-show="product(r)">
+                                <div class="{{ $label }}">Harga jual</div>
+                                <p class="mb-2 text-xs text-slate-500">
+                                    Ubah kalau harga berubah. Berlaku untuk semua stok (lama dan baru) mulai transaksi berikutnya, naik atau turun.
+                                    Transaksi yang sudah terjadi tidak berubah.
+                                </p>
+                                <div class="grid gap-3 sm:grid-cols-2">
+                                    <template x-for="u in r.prices" :key="u.id">
+                                        <div class="rounded-xl bg-white p-3 ring-1 ring-slate-200">
+                                            <div class="flex items-baseline justify-between gap-2 text-sm">
+                                                <span class="font-medium text-slate-800" x-text="u.nama + (u.isi > 1 ? ' (isi ' + fmt(u.isi) + ')' : '')"></span>
+                                                <span class="text-xs text-slate-500" x-text="'Modal ' + rp(modalUnit(r, u))"></span>
+                                            </div>
+                                            <template x-for="(t, ti) in u.tiers" :key="ti">
+                                                <div class="mt-2 flex items-center gap-2">
+                                                    <input type="hidden" :name="`items[${i}][prices][${u.id}][${ti}][min_qty]`" :value="t.min_qty">
+                                                    <span class="w-28 shrink-0 text-xs text-slate-500" x-text="'mulai ' + fmt(t.min_qty) + ' ' + u.nama"></span>
+                                                    <input type="number" step="any" min="0" inputmode="decimal"
+                                                           :name="`items[${i}][prices][${u.id}][${ti}][harga]`" x-model="t.harga"
+                                                           class="block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20">
+                                                </div>
+                                            </template>
+                                            <p x-show="rugi(r, u)" class="mt-2 text-xs font-medium text-red-600">Harga jual lebih rendah dari modal.</p>
+                                        </div>
+                                    </template>
+                                </div>
+                                <p class="mt-2 text-xs text-slate-400">Menambah atau menghapus tingkat harga dilakukan di menu Produk → Edit.</p>
+                            </div>
                         </div>
 
                         {{-- Pratinjau hasil --}}
@@ -138,6 +215,7 @@
                                         </template>
                                         · Stok <span x-text="fmt(product(r).stok)"></span> →
                                         <b class="text-emerald-700" x-text="fmt(product(r).stok + qtyDasar(r)) + ' ' + product(r).satuan_dasar"></b>
+                                        · Modal stok ini <b class="text-slate-800" x-text="rp(beliDasar(r) * qtyDasar(r))"></b>
                                     </span>
                                 </template>
                             </div>
@@ -165,6 +243,41 @@
             </div>
         </form>
     @endif
+
+    {{-- Lot stok aktif --}}
+    <section class="mx-auto mt-8 max-w-4xl">
+        <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+            <h2 class="font-semibold text-slate-900">Lot stok aktif <span class="text-xs font-normal text-slate-400">(yang paling atas terjual duluan)</span></h2>
+            <div class="text-sm text-slate-600">Nilai stok (modal asli): <b class="text-slate-900">{{ $rp($nilaiStok) }}</b></div>
+        </div>
+
+        <div class="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <table class="min-w-full text-sm">
+                <thead class="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+                    <tr>
+                        <th class="px-4 py-3">Produk</th>
+                        <th class="px-4 py-3">Masuk</th>
+                        <th class="px-4 py-3 text-right">Sisa</th>
+                        <th class="px-4 py-3 text-right">Modal / satuan terkecil</th>
+                        <th class="px-4 py-3 text-right">Nilai</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    @forelse ($lots as $l)
+                        <tr>
+                            <td class="px-4 py-3 font-medium text-slate-900">{{ $l->product->nama }}</td>
+                            <td class="whitespace-nowrap px-4 py-3 text-slate-500">{{ $l->created_at->format('d/m/Y') }}</td>
+                            <td class="whitespace-nowrap px-4 py-3 text-right">{{ $fmt($l->qty_sisa) }} {{ $l->product->satuan_dasar }}</td>
+                            <td class="whitespace-nowrap px-4 py-3 text-right">{{ $rp($l->harga_beli) }}</td>
+                            <td class="whitespace-nowrap px-4 py-3 text-right font-semibold text-slate-900">{{ $rp($l->qty_sisa * $l->harga_beli) }}</td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="5" class="px-4 py-8 text-center text-slate-500">Belum ada lot stok.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </section>
 
     {{-- Riwayat --}}
     <section class="mx-auto mt-8 max-w-4xl">
@@ -197,6 +310,9 @@
                                 </span>
                                 @if ((float) $m->isi > 1)
                                     <div class="text-xs text-slate-500">= {{ $fmt($m->qty) }} {{ $m->product->satuan_dasar }}</div>
+                                @endif
+                                @if ($m->tipe === 'masuk' && $m->harga_beli !== null)
+                                    <div class="text-xs text-slate-500">beli {{ $rp($m->harga_beli) }} / {{ $m->satuan }}</div>
                                 @endif
                             </td>
                             <td class="whitespace-nowrap px-4 py-3">{{ $fmt($m->stok_sesudah) }} {{ $m->product->satuan_dasar }}</td>

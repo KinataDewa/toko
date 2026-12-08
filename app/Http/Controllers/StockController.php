@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\Product;
 use App\Models\ProductUnit;
+use App\Models\StockLot;
 use App\Models\StockMovement;
+use App\Services\LotService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -20,7 +22,15 @@ class StockController extends Controller
             ->limit(30)
             ->get();
 
-        return view('stock.index', compact('products', 'movements'));
+        $lots = StockLot::with('product')
+            ->where('qty_sisa', '>', 0)
+            ->orderBy('product_id')
+            ->orderBy('id')
+            ->get();
+
+        $nilaiStok = $lots->sum(fn ($l) => (float) $l->qty_sisa * (float) $l->harga_beli);
+
+        return view('stock.index', compact('products', 'movements', 'lots', 'nilaiStok'));
     }
 
     public function store(Request $request)
@@ -32,12 +42,18 @@ class StockController extends Controller
             'items.*.unit_id' => 'required|exists:product_units,id',
             'items.*.jumlah' => 'required|numeric|gt:0',
             'items.*.harga_beli' => 'nullable|numeric|min:0',
+            'items.*.prices' => 'nullable|array',
+            'items.*.prices.*' => 'array',
+            'items.*.prices.*.*.min_qty' => 'required|numeric|min:0.001',
+            'items.*.prices.*.*.harga' => 'required|numeric|min:0',
         ], [
             'items.required' => 'Tambahkan minimal satu barang.',
             'items.*.product_id.required' => 'Pilih produk di setiap baris.',
             'items.*.unit_id.required' => 'Pilih satuan di setiap baris.',
             'items.*.jumlah.required' => 'Isi jumlah di setiap baris.',
             'items.*.jumlah.gt' => 'Jumlah harus lebih dari 0.',
+            'items.*.prices.*.*.harga.required' => 'Harga jual tidak boleh kosong.',
+            'items.*.prices.*.*.harga.numeric' => 'Harga jual harus berupa angka.',
         ]);
 
         DB::transaction(function () use ($data, $request) {
@@ -62,14 +78,23 @@ class StockController extends Controller
                     ? (float) $row['harga_beli']
                     : null;
 
+                // modal lot ini per satuan terkecil (kosong = pakai harga beli produk)
+                $perDasar = $hargaBeli !== null ? $hargaBeli / $isi : (float) $product->harga_beli;
+
+                // harga jual baru berlaku untuk semua stok mulai transaksi berikutnya
+                if (! empty($row['prices'])) {
+                    $this->applyPrices($product, $row['prices'], $i);
+                }
+                $this->checkCost($product, $perDasar, $i);
+
                 $update = ['stok' => $sesudah];
                 if ($hargaBeli !== null) {
-                    // harga beli produk disimpan per satuan terkecil
-                    $update['harga_beli'] = round($hargaBeli / $isi, 2);
+                    // acuan harga beli produk (per satuan terkecil)
+                    $update['harga_beli'] = round($perDasar, 2);
                 }
                 $product->update($update);
 
-                StockMovement::create([
+                $movement = StockMovement::create([
                     'product_id' => $product->id,
                     'user_id' => $request->user()->id,
                     'tipe' => 'masuk',
@@ -82,6 +107,8 @@ class StockController extends Controller
                     'harga_beli' => $hargaBeli,
                     'catatan' => $data['catatan'] ?? null,
                 ]);
+
+                LotService::masuk($product->id, $qty, $perDasar, $sesudah, $movement->id);
             }
         });
 
@@ -189,7 +216,7 @@ class StockController extends Controller
 
                 $product->update(['stok' => $target]);
 
-                StockMovement::create([
+                $movement = StockMovement::create([
                     'product_id' => $product->id,
                     'user_id' => $request->user()->id,
                     'tipe' => 'koreksi',
@@ -203,6 +230,13 @@ class StockController extends Controller
                     'catatan' => $data['alasan'],
                 ]);
 
+                // kurang: ambil dari lot paling lama; lebih: lot baru dengan harga beli acuan produk
+                if ($selisih < 0) {
+                    LotService::keluar($product->id, abs($selisih), (float) $product->harga_beli);
+                } else {
+                    LotService::masuk($product->id, $selisih, (float) $product->harga_beli, $target, $movement->id);
+                }
+
                 $berubah++;
             }
         });
@@ -214,10 +248,71 @@ class StockController extends Controller
         return redirect()->route('stock.opname')->with('status', $pesan);
     }
 
+    /** Ganti tingkat harga satuan yang berubah saja (id satuan tetap). */
+    private function applyPrices(Product $product, array $prices, int $i): void
+    {
+        $units = ProductUnit::with('prices')->where('product_id', $product->id)->get()->keyBy('id');
+
+        foreach ($prices as $uid => $tiers) {
+            $unit = $units[(int) $uid] ?? null;
+            if (! $unit) {
+                throw ValidationException::withMessages([
+                    "items.$i.harga_beli" => "Satuan tidak dikenal untuk {$product->nama}.",
+                ]);
+            }
+
+            $baru = collect($tiers)
+                ->map(fn ($t) => ['min_qty' => round((float) $t['min_qty'], 3), 'harga' => (float) $t['harga']])
+                ->sortBy('min_qty')
+                ->values()
+                ->all();
+
+            $lama = $unit->prices
+                ->map(fn ($p) => ['min_qty' => round((float) $p->min_qty, 3), 'harga' => (float) $p->harga])
+                ->values()
+                ->all();
+
+            if ($baru == $lama) {
+                continue; // tidak ada perubahan harga
+            }
+
+            $unit->prices()->delete();
+            foreach ($baru as $t) {
+                $unit->prices()->create($t);
+            }
+        }
+    }
+
+    /** Harga jual termurah tiap satuan tidak boleh di bawah modal lot baru. */
+    private function checkCost(Product $product, float $perDasar, int $i): void
+    {
+        if ($perDasar <= 0) {
+            return;
+        }
+
+        $rp = fn ($n) => 'Rp' . number_format((float) $n, 0, ',', '.');
+        $units = ProductUnit::with('prices')->where('product_id', $product->id)->get();
+
+        foreach ($units as $u) {
+            if ($u->prices->isEmpty()) {
+                continue;
+            }
+            $modal = $perDasar * (float) $u->isi;
+            $termurah = (float) $u->prices->min('harga');
+
+            if ($termurah + 0.0001 < $modal) {
+                throw ValidationException::withMessages([
+                    "items.$i.harga_beli" => "{$product->nama}: harga jual {$u->nama} ({$rp($termurah)}) lebih rendah dari modalnya ({$rp($modal)}). "
+                        . 'Naikkan harga jualnya di bagian Harga jual, atau cek harga beli yang diisi.',
+                ]);
+            }
+        }
+    }
+
     private function productsForForm()
     {
         return Product::where('aktif', true)
-            ->with(['units' => fn ($q) => $q->orderBy('isi')])
+            ->with(['units' => fn ($q) => $q->orderBy('isi'), 'units.prices'])
             ->orderBy('nama')
             ->get()
             ->map(fn ($p) => [
@@ -231,6 +326,10 @@ class StockController extends Controller
                     'id' => $u->id,
                     'nama' => $u->nama,
                     'isi' => (float) $u->isi,
+                    'prices' => $u->prices->map(fn ($pr) => [
+                        'min_qty' => (float) $pr->min_qty,
+                        'harga' => (float) $pr->harga,
+                    ])->values(),
                 ])->values(),
             ])
             ->values();

@@ -51,7 +51,7 @@
     @if ($tanpaModal > 0)
         <div class="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
             <b>{{ $tanpaModal }}</b> baris penjualan di periode ini tercatat tanpa harga beli (Rp0), jadi laba bisa terlihat lebih besar dari sebenarnya.
-            Isi harga beli di menu Produk → Edit supaya penjualan berikutnya terhitung benar.
+            Isi harga beli saat mencatat stok masuk supaya penjualan berikutnya terhitung benar.
         </div>
     @endif
 
@@ -70,12 +70,22 @@
         <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div class="text-sm text-slate-500">Modal barang terjual</div>
             <div class="mt-1 text-2xl font-bold text-slate-900">{{ $rp($modal) }}</div>
-            <div class="text-xs text-slate-500">Berdasarkan harga beli saat transaksi</div>
+            <div class="text-xs text-slate-500">Harga beli asli tiap stok yang terjual</div>
         </div>
         <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div class="text-sm text-slate-500">Transaksi dibatalkan</div>
             <div class="mt-1 text-2xl font-bold {{ $batal > 0 ? 'text-red-600' : 'text-slate-900' }}">{{ $batal }}</div>
             <div class="text-xs text-slate-500">Tidak masuk omzet dan laba</div>
+        </div>
+    </div>
+
+    <div class="mb-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+                <div class="text-sm text-slate-500">Nilai stok saat ini</div>
+                <div class="mt-1 text-2xl font-bold text-slate-900">{{ $rp($nilaiStok) }}</div>
+            </div>
+            <div class="text-xs text-slate-500">Stok yang masih ada, dinilai dengan harga beli aslinya. Bukan bagian dari periode di atas.</div>
         </div>
     </div>
 
