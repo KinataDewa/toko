@@ -1,0 +1,42 @@
+<?php
+
+use App\Http\Controllers\ProductController;
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\SaleController;
+use App\Http\Controllers\StockController;
+use Illuminate\Support\Facades\Route;
+
+Route::get('/', function () {
+    return view('welcome');
+});
+
+Route::get('/dashboard', function () {
+    return view('dashboard');
+})->middleware(['auth', 'verified'])->name('dashboard');
+
+Route::middleware('auth')->group(function () {
+    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+
+    // Pemilik dan kasir
+    Route::get('/produk', [ProductController::class, 'index'])->name('products.index');
+
+    Route::get('/kasir', [SaleController::class, 'create'])->name('sales.create');
+    Route::post('/kasir', [SaleController::class, 'store'])->name('sales.store');
+    Route::get('/struk/{sale}', [SaleController::class, 'receipt'])->name('sales.receipt');
+
+    // Hanya pemilik
+    Route::middleware('role:owner')->group(function () {
+        Route::get('/produk/tambah', [ProductController::class, 'create'])->name('products.create');
+        Route::post('/produk', [ProductController::class, 'store'])->name('products.store');
+        Route::get('/produk/{product}/edit', [ProductController::class, 'edit'])->name('products.edit');
+        Route::put('/produk/{product}', [ProductController::class, 'update'])->name('products.update');
+        Route::patch('/produk/{product}/aktif', [ProductController::class, 'toggle'])->name('products.toggle');
+
+        Route::get('/stok', [StockController::class, 'index'])->name('stock.index');
+        Route::post('/stok/masuk', [StockController::class, 'store'])->name('stock.store');
+    });
+});
+
+require __DIR__.'/auth.php';
