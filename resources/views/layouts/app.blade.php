@@ -17,15 +17,15 @@
     $user = auth()->user();
     $isOwner = $user->role === 'owner';
     $menu = [
-        ['label' => 'Dashboard', 'route' => 'dashboard', 'match' => 'dashboard', 'roles' => ['owner', 'kasir'],
+        ['label' => 'Dashboard', 'route' => 'dashboard', 'match' => ['dashboard'], 'roles' => ['owner', 'kasir'],
          'icon' => 'M3 12l9-9 9 9M5 10v10h5v-6h4v6h5V10'],
-        ['label' => 'Kasir', 'route' => 'sales.create', 'match' => 'sales.*', 'roles' => ['owner', 'kasir'],
+        ['label' => 'Kasir', 'route' => 'sales.create', 'match' => ['sales.create', 'sales.store', 'sales.receipt'], 'roles' => ['owner', 'kasir'],
          'icon' => 'M3 3h18v4H3zM5 7v14h14V7M9 11h6'],
-        ['label' => 'Produk', 'route' => 'products.index', 'match' => 'products.*', 'roles' => ['owner', 'kasir'],
+        ['label' => 'Produk', 'route' => 'products.index', 'match' => ['products.*'], 'roles' => ['owner', 'kasir'],
          'icon' => 'M20 7l-8-4-8 4v10l8 4 8-4zM4 7l8 4 8-4M12 11v10'],
-        ['label' => 'Stok Masuk', 'route' => 'stock.index', 'match' => 'stock.*', 'roles' => ['owner'],
+        ['label' => 'Stok Masuk', 'route' => 'stock.index', 'match' => ['stock.*'], 'roles' => ['owner'],
          'icon' => 'M12 5v14M5 12h14'],
-        ['label' => 'Riwayat', 'soon' => true, 'roles' => ['owner', 'kasir'],
+        ['label' => 'Riwayat', 'route' => 'sales.index', 'match' => ['sales.index', 'sales.cancel'], 'roles' => ['owner', 'kasir'],
          'icon' => 'M12 8v4l3 2M21 12a9 9 0 11-18 0 9 9 0 0118 0z'],
         ['label' => 'Laporan', 'soon' => true, 'roles' => ['owner'],
          'icon' => 'M4 20V10M10 20V4M16 20v-8M22 20H2'],
@@ -56,7 +56,7 @@
                         <span class="ml-auto rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-slate-400">Segera</span>
                     </div>
                 @else
-                    @php $active = request()->routeIs($item['match']); @endphp
+                    @php $active = request()->routeIs(...$item['match']); @endphp
                     <a href="{{ route($item['route']) }}"
                        class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition
                               {{ $active ? 'bg-emerald-50 text-emerald-700' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }}">

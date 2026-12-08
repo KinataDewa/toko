@@ -2,6 +2,7 @@
     $input = 'mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm shadow-sm placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20';
     $label = 'block text-sm font-medium text-slate-700';
     $fmt = fn ($n) => rtrim(rtrim(number_format((float) $n, 3, ',', '.'), '0'), ',');
+    $tipeLabel = ['masuk' => 'Stok masuk', 'keluar' => 'Terjual', 'batal' => 'Batal jual', 'koreksi' => 'Koreksi'];
 @endphp
 
 <x-app-layout>
@@ -186,13 +187,13 @@
                             <td class="whitespace-nowrap px-4 py-3 text-slate-500">{{ $m->created_at->format('d/m/Y H:i') }}</td>
                             <td class="px-4 py-3">
                                 <div class="font-medium text-slate-900">{{ $m->product->nama }}</div>
-                                @if ($m->catatan)
-                                    <div class="text-xs text-slate-500">{{ $m->catatan }}</div>
-                                @endif
+                                <div class="text-xs text-slate-500">
+                                    {{ $tipeLabel[$m->tipe] ?? $m->tipe }}@if ($m->catatan) · {{ $m->catatan }}@endif
+                                </div>
                             </td>
                             <td class="whitespace-nowrap px-4 py-3">
                                 <span class="font-semibold {{ (float) $m->qty >= 0 ? 'text-emerald-700' : 'text-red-600' }}">
-                                    {{ (float) $m->qty >= 0 ? '+' : '' }}{{ $fmt($m->jumlah) }} {{ $m->satuan }}
+                                    {{ (float) $m->qty >= 0 ? '+' : '' }}{{ $fmt((float) $m->qty >= 0 ? abs($m->jumlah) : -abs($m->jumlah)) }} {{ $m->satuan }}
                                 </span>
                                 @if ((float) $m->isi > 1)
                                     <div class="text-xs text-slate-500">= {{ $fmt($m->qty) }} {{ $m->product->satuan_dasar }}</div>

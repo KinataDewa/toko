@@ -13,6 +13,51 @@ use Illuminate\Validation\ValidationException;
 
 class SaleController extends Controller
 {
+    public function index(Request $request)
+    {
+        $user = $request->user();
+        $isOwner = $user->role === 'owner';
+
+        $request->validate([
+            'dari' => 'nullable|date',
+            'sampai' => 'nullable|date',
+            'metode' => 'nullable|in:tunai,qris,transfer',
+            'q' => 'nullable|string|max:50',
+        ]);
+
+        // kasir hanya melihat transaksinya sendiri hari ini
+        $dari = $isOwner ? ($request->input('dari') ?: today()->toDateString()) : today()->toDateString();
+        $sampai = $isOwner ? ($request->input('sampai') ?: $dari) : today()->toDateString();
+        if ($dari > $sampai) {
+            [$dari, $sampai] = [$sampai, $dari];
+        }
+
+        $base = Sale::query()
+            ->whereDate('created_at', '>=', $dari)
+            ->whereDate('created_at', '<=', $sampai)
+            ->when(! $isOwner, fn ($q) => $q->where('user_id', $user->id))
+            ->when($request->metode, fn ($q, $m) => $q->where('metode_bayar', $m))
+            ->when($request->q, fn ($q, $s) => $q->where('invoice', 'like', '%' . trim($s) . '%'));
+
+        $selesai = (clone $base)->where('status', 'selesai');
+        $omzet = (clone $selesai)->sum('total');
+        $jumlah = (clone $selesai)->count();
+        $perMetode = (clone $selesai)
+            ->selectRaw('metode_bayar, SUM(total) as total, COUNT(*) as jumlah')
+            ->groupBy('metode_bayar')
+            ->get()
+            ->keyBy('metode_bayar');
+
+        $sales = (clone $base)
+            ->with('user')
+            ->withCount('items')
+            ->latest()
+            ->paginate(20)
+            ->withQueryString();
+
+        return view('sales.index', compact('sales', 'omzet', 'jumlah', 'perMetode', 'isOwner', 'dari', 'sampai'));
+    }
+
     public function create()
     {
         $products = Product::where('aktif', true)
@@ -213,5 +258,50 @@ class SaleController extends Controller
         $sale->load(['items', 'user']);
 
         return view('sales.receipt', compact('sale'));
+    }
+
+    public function cancel(Request $request, Sale $sale)
+    {
+        $request->validate(['catatan' => 'nullable|string|max:255']);
+
+        DB::transaction(function () use ($request, $sale) {
+            $sale = Sale::lockForUpdate()->with('items')->findOrFail($sale->id);
+
+            if ($sale->status !== 'selesai') {
+                throw ValidationException::withMessages([
+                    'sale' => 'Transaksi ini sudah dibatalkan sebelumnya.',
+                ]);
+            }
+
+            foreach ($sale->items as $item) {
+                $product = Product::lockForUpdate()->findOrFail($item->product_id);
+                $sebelum = (float) $product->stok;
+                $qty = (float) $item->qty_dasar;
+                $sesudah = round($sebelum + $qty, 3);
+
+                $product->update(['stok' => $sesudah]);
+
+                StockMovement::create([
+                    'product_id' => $product->id,
+                    'user_id' => $request->user()->id,
+                    'tipe' => 'batal',
+                    'jumlah' => $item->jumlah,
+                    'satuan' => $item->satuan,
+                    'isi' => $item->isi,
+                    'qty' => $qty,
+                    'stok_sebelum' => $sebelum,
+                    'stok_sesudah' => $sesudah,
+                    'harga_beli' => null,
+                    'catatan' => 'Batal ' . $sale->invoice,
+                ]);
+            }
+
+            $sale->update([
+                'status' => 'batal',
+                'catatan' => $request->input('catatan') ?: null,
+            ]);
+        });
+
+        return back()->with('status', 'Transaksi dibatalkan dan stok dikembalikan.');
     }
 }

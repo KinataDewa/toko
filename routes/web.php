@@ -25,6 +25,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/kasir', [SaleController::class, 'create'])->name('sales.create');
     Route::post('/kasir', [SaleController::class, 'store'])->name('sales.store');
     Route::get('/struk/{sale}', [SaleController::class, 'receipt'])->name('sales.receipt');
+    Route::get('/riwayat', [SaleController::class, 'index'])->name('sales.index');
 
     // Hanya pemilik
     Route::middleware('role:owner')->group(function () {
@@ -36,6 +37,8 @@ Route::middleware('auth')->group(function () {
 
         Route::get('/stok', [StockController::class, 'index'])->name('stock.index');
         Route::post('/stok/masuk', [StockController::class, 'store'])->name('stock.store');
+
+        Route::post('/riwayat/{sale}/batal', [SaleController::class, 'cancel'])->name('sales.cancel');
     });
 });
 
