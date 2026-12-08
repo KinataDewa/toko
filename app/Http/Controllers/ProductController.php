@@ -38,6 +38,7 @@ class ProductController extends Controller
     {
         $data = $request->validate($this->rules());
         $data['units'] = $this->prepareUnits($data);
+        $this->checkPrices($data);
 
         DB::transaction(function () use ($data, $request) {
             $product = Product::create([
@@ -74,6 +75,7 @@ class ProductController extends Controller
         }
 
         $data['units'] = $this->prepareUnits($data);
+        $this->checkPrices($data);
 
         DB::transaction(function () use ($data, $request, $product) {
             $product->update([
@@ -120,7 +122,10 @@ class ProductController extends Controller
         ];
     }
 
-    /** Baris pertama = satuan terkecil (isi 1). Nama satuan tidak boleh kembar. */
+    /**
+     * Baris pertama = satuan terkecil (isi 1).
+     * Nama satuan tidak boleh kembar, dan satuan besar harus berisi lebih dari 1.
+     */
     private function prepareUnits(array $data): array
     {
         $units = array_values($data['units']);
@@ -134,7 +139,40 @@ class ProductController extends Controller
             ]);
         }
 
+        foreach ($units as $i => $u) {
+            if ($i > 0 && (float) $u['isi'] <= 1) {
+                throw ValidationException::withMessages([
+                    'units' => "Isi satuan \"{$u['nama']}\" harus lebih dari 1. Contoh: 1 {$u['nama']} = 10 {$data['satuan_dasar']}.",
+                ]);
+            }
+        }
+
         return $units;
+    }
+
+    /** Harga jual satuan mana pun tidak boleh lebih rendah dari modalnya. */
+    private function checkPrices(array $data): void
+    {
+        $beli = (float) $data['harga_beli'];
+        if ($beli <= 0) {
+            return;
+        }
+
+        $rp = fn ($n) => 'Rp' . number_format((float) $n, 0, ',', '.');
+
+        foreach ($data['units'] as $u) {
+            $isi = (float) $u['isi'];
+            $modal = $beli * $isi;
+            $termurah = min(array_map(fn ($p) => (float) $p['harga'], $u['prices']));
+
+            if ($termurah + 0.0001 < $modal) {
+                throw ValidationException::withMessages([
+                    'harga_beli' => "Harga jual {$u['nama']} ({$rp($termurah)}) lebih rendah dari modalnya ({$rp($modal)}). "
+                        . "Cek harga beli: isi per {$data['satuan_dasar']}, bukan per slop atau kardus. "
+                        . "Harga beli saat ini {$rp($beli)} per {$data['satuan_dasar']}.",
+                ]);
+            }
+        }
     }
 
     private function saveUnits(Product $product, array $units): void

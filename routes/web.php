@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SaleController;
 use App\Http\Controllers\StockController;
 use Illuminate\Support\Facades\Route;
@@ -39,6 +40,8 @@ Route::middleware('auth')->group(function () {
         Route::post('/stok/masuk', [StockController::class, 'store'])->name('stock.store');
 
         Route::post('/riwayat/{sale}/batal', [SaleController::class, 'cancel'])->name('sales.cancel');
+
+        Route::get('/laporan', [ReportController::class, 'index'])->name('reports.index');
     });
 });
 

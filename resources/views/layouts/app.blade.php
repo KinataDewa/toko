@@ -27,7 +27,7 @@
          'icon' => 'M12 5v14M5 12h14'],
         ['label' => 'Riwayat', 'route' => 'sales.index', 'match' => ['sales.index', 'sales.cancel'], 'roles' => ['owner', 'kasir'],
          'icon' => 'M12 8v4l3 2M21 12a9 9 0 11-18 0 9 9 0 0118 0z'],
-        ['label' => 'Laporan', 'soon' => true, 'roles' => ['owner'],
+        ['label' => 'Laporan', 'route' => 'reports.index', 'match' => ['reports.*'], 'roles' => ['owner'],
          'icon' => 'M4 20V10M10 20V4M16 20v-8M22 20H2'],
     ];
 @endphp
