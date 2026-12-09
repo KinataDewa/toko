@@ -10,7 +10,7 @@
 <x-app-layout>
     <x-slot name="header">
         <h1 class="text-2xl font-bold tracking-tight text-slate-900">Stok masuk</h1>
-        <p class="text-sm text-slate-500">Catat barang yang datang. Harga beli menempel pada stok yang masuk, harga jual berlaku untuk semua stok.</p>
+        <p class="text-sm text-slate-500">Catat barang yang datang. Harga beli menempel pada stok yang masuk, harga jual dan harga grosir berlaku untuk semua stok.</p>
     </x-slot>
 
     <script>
@@ -30,22 +30,30 @@
                     r.unit_id = o.unit_id || '';
                     r.jumlah = o.jumlah || '';
                     r.harga_beli = (o.harga_beli === null || o.harga_beli === undefined) ? '' : o.harga_beli;
-                    r.prices = this.pricesFor(r.product_id, o.prices);
+                    r.prices = this.pricesFor(r.product_id, o.prices, o.grosir);
                     return r;
                 },
-                // salinan tingkat harga jual produk (bisa diedit); old = isian sebelumnya kalau validasi gagal
-                pricesFor(productId, old) {
+                // salinan tingkat harga jual + harga grosir produk (bisa diedit); old = isian sebelumnya kalau validasi gagal
+                pricesFor(productId, old, oldGrosir) {
                     const p = this.products.find(x => String(x.id) === String(productId));
                     if (!p) { return []; }
-                    return p.units.map(u => ({
-                        id: u.id,
-                        nama: u.nama,
-                        isi: u.isi,
-                        tiers: u.prices.map((t, ti) => ({
-                            min_qty: t.min_qty,
-                            harga: (old && old[u.id] && old[u.id][ti] && old[u.id][ti].harga !== undefined) ? old[u.id][ti].harga : t.harga,
-                        })),
-                    }));
+                    return p.units.map(u => {
+                        let grosir = (u.harga_grosir === null || u.harga_grosir === undefined) ? '' : u.harga_grosir;
+                        if (oldGrosir && Object.prototype.hasOwnProperty.call(oldGrosir, u.id)) {
+                            const v = oldGrosir[u.id];
+                            grosir = (v === null || v === undefined) ? '' : v;
+                        }
+                        return {
+                            id: u.id,
+                            nama: u.nama,
+                            isi: u.isi,
+                            grosir: grosir,
+                            tiers: u.prices.map((t, ti) => ({
+                                min_qty: t.min_qty,
+                                harga: (old && old[u.id] && old[u.id][ti] && old[u.id][ti].harga !== undefined) ? old[u.id][ti].harga : t.harga,
+                            })),
+                        };
+                    });
                 },
 
                 fmt(n) { return (Math.round(Number(n) * 1000) / 1000).toLocaleString('id-ID', { maximumFractionDigits: 3 }); },
@@ -58,7 +66,7 @@
                 onProduct(r) {
                     const p = this.product(r);
                     r.unit_id = (p && p.units.length) ? p.units[p.units.length - 1].id : '';
-                    r.prices = this.pricesFor(r.product_id, null);
+                    r.prices = this.pricesFor(r.product_id, null, null);
                     this.suggest(r);
                 },
                 setUnit(r, u) {
@@ -87,6 +95,10 @@
                     return Math.min(...u.tiers.map(t => Number(t.harga) || 0));
                 },
                 rugi(r, u) { return this.modalUnit(r, u) > 0 && this.termurah(u) + 0.0001 < this.modalUnit(r, u); },
+                rugiGrosir(r, u) {
+                    if (u.grosir === '' || u.grosir === null) { return false; }
+                    return this.modalUnit(r, u) > 0 && Number(u.grosir) + 0.0001 < this.modalUnit(r, u);
+                },
 
                 addRow() { this.rows.push(this.makeRow(null)); },
                 removeRow(i) { this.rows.splice(i, 1); },
@@ -197,11 +209,11 @@
                                     </div>
                                 </div>
 
-                                {{-- Harga jual --}}
+                                {{-- Harga jual & grosir --}}
                                 <div class="sm:col-span-12" x-show="product(r)">
                                     <div class="rounded-xl bg-slate-50 p-3 sm:p-4">
                                         <div class="flex flex-wrap items-baseline justify-between gap-x-3">
-                                            <div class="text-sm font-semibold text-slate-800">Harga jual</div>
+                                            <div class="text-sm font-semibold text-slate-800">Harga jual dan harga grosir</div>
                                             <div class="text-xs text-slate-500">Ubah kalau harga berubah. Berlaku untuk semua stok mulai transaksi berikutnya.</div>
                                         </div>
                                         <div class="mt-3 grid gap-3 sm:grid-cols-2">
@@ -221,6 +233,15 @@
                                                         </div>
                                                     </template>
                                                     <p x-show="rugi(r, u)" class="mt-2 text-xs font-medium text-red-600">Harga jual lebih rendah dari modal.</p>
+
+                                                    {{-- Harga grosir --}}
+                                                    <div class="mt-3 flex items-center gap-2 border-t border-slate-100 pt-3">
+                                                        <span class="w-28 shrink-0 text-xs font-semibold text-blue-900">Harga grosir</span>
+                                                        <input type="number" step="any" min="0" inputmode="decimal" placeholder="kosong = tidak ada"
+                                                               :name="`items[${i}][grosir][${u.id}]`" x-model="u.grosir"
+                                                               class="block w-full rounded-xl border border-blue-200 bg-white px-3 py-2 text-sm shadow-sm focus:border-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-700/15">
+                                                    </div>
+                                                    <p x-show="rugiGrosir(r, u)" class="mt-2 text-xs font-medium text-red-600">Harga grosir lebih rendah dari modal.</p>
                                                 </div>
                                             </template>
                                         </div>

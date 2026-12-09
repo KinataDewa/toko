@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class ProductUnit extends Model
 {
-    protected $fillable = ['product_id','nama','isi'];
+    protected $fillable = ['product_id', 'nama', 'isi', 'harga_grosir'];
 
     public function product() { return $this->belongsTo(Product::class); }
     public function prices() { return $this->hasMany(ProductPrice::class)->orderBy('min_qty'); }

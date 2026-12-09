@@ -80,6 +80,7 @@ class SaleController extends Controller
                         'id' => $u->id,
                         'nama' => $u->nama,
                         'isi' => (float) $u->isi,
+                        'harga_grosir' => $u->harga_grosir !== null ? (float) $u->harga_grosir : null,
                         'prices' => $u->prices->map(fn ($pr) => [
                             'min_qty' => (float) $pr->min_qty,
                             'harga' => (float) $pr->harga,
@@ -102,20 +103,23 @@ class SaleController extends Controller
             'items.*.product_id' => 'required|integer|exists:products,id',
             'items.*.unit_id' => 'required|integer|exists:product_units,id',
             'items.*.jumlah' => 'required|numeric|gt:0',
+            'items.*.grosir' => 'nullable|boolean',
         ], [
             'items.required' => 'Keranjang masih kosong.',
             'items.*.jumlah.gt' => 'Jumlah barang harus lebih dari 0.',
             'items.*.jumlah.required' => 'Jumlah barang wajib diisi.',
         ]);
 
-        // gabungkan baris yang produk dan satuannya sama
+        // gabungkan baris yang produk, satuan, dan jenis harganya sama
         $lines = [];
         foreach ($data['items'] as $row) {
-            $key = $row['product_id'] . '-' . $row['unit_id'];
+            $grosir = (bool) (int) ($row['grosir'] ?? 0);
+            $key = $row['product_id'] . '-' . $row['unit_id'] . '-' . ($grosir ? 'g' : 'n');
             if (! isset($lines[$key])) {
                 $lines[$key] = [
                     'product_id' => (int) $row['product_id'],
                     'unit_id' => (int) $row['unit_id'],
+                    'grosir' => $grosir,
                     'jumlah' => 0.0,
                 ];
             }
@@ -160,11 +164,17 @@ class SaleController extends Controller
                     ]);
                 }
 
-                // harga bertingkat: pakai tingkat tertinggi yang sudah terpenuhi
-                $harga = (float) $unit->prices->first()->harga;
-                foreach ($unit->prices as $p) {
-                    if ($jumlah + 0.0000001 >= (float) $p->min_qty) {
-                        $harga = (float) $p->harga;
+                // harga grosir (kalau diminta dan satuan ini punya), selain itu harga bertingkat:
+                // pakai tingkat tertinggi yang sudah terpenuhi
+                $pakaiGrosir = $line['grosir'] && $unit->harga_grosir !== null;
+                if ($pakaiGrosir) {
+                    $harga = (float) $unit->harga_grosir;
+                } else {
+                    $harga = (float) $unit->prices->first()->harga;
+                    foreach ($unit->prices as $p) {
+                        if ($jumlah + 0.0000001 >= (float) $p->min_qty) {
+                            $harga = (float) $p->harga;
+                        }
                     }
                 }
 
@@ -181,6 +191,7 @@ class SaleController extends Controller
                     'isi' => $isi,
                     'qty_dasar' => $qtyDasar,
                     'harga' => $harga,
+                    'grosir' => $pakaiGrosir,
                     'subtotal' => $subtotal,
                     'sebelum' => $sebelum,
                     'sesudah' => $sesudah,
@@ -235,6 +246,11 @@ class SaleController extends Controller
                     'modal' => $modal,
                     'subtotal' => $row['subtotal'],
                 ]);
+
+                // tandai baris yang dijual dengan harga grosir
+                if ($row['grosir']) {
+                    DB::table('sale_items')->where('id', $item->id)->update(['grosir' => true]);
+                }
 
                 foreach ($ambil['bagian'] as $b) {
                     DB::table('sale_item_lots')->insert([

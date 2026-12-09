@@ -116,6 +116,7 @@ class ProductController extends Controller
             'units' => 'required|array|min:1',
             'units.*.nama' => 'required|string|max:20',
             'units.*.isi' => 'required|numeric|min:0.001',
+            'units.*.harga_grosir' => 'nullable|numeric|min:0',
             'units.*.prices' => 'required|array|min:1',
             'units.*.prices.*.min_qty' => 'required|numeric|min:0.001',
             'units.*.prices.*.harga' => 'required|numeric|min:0',
@@ -150,7 +151,7 @@ class ProductController extends Controller
         return $units;
     }
 
-    /** Harga jual satuan mana pun tidak boleh lebih rendah dari modalnya. */
+    /** Harga jual dan harga grosir satuan mana pun tidak boleh lebih rendah dari modalnya. */
     private function checkPrices(array $data): void
     {
         $beli = (float) $data['harga_beli'];
@@ -172,13 +173,27 @@ class ProductController extends Controller
                         . "Harga beli saat ini {$rp($beli)} per {$data['satuan_dasar']}.",
                 ]);
             }
+
+            $grosir = $u['harga_grosir'] ?? null;
+            if ($grosir !== null && $grosir !== '' && (float) $grosir + 0.0001 < $modal) {
+                throw ValidationException::withMessages([
+                    'harga_beli' => "Harga grosir {$u['nama']} ({$rp($grosir)}) lebih rendah dari modalnya ({$rp($modal)}). "
+                        . "Naikkan harga grosirnya atau cek harga beli.",
+                ]);
+            }
         }
     }
 
     private function saveUnits(Product $product, array $units): void
     {
         foreach ($units as $u) {
-            $unit = $product->units()->create(['nama' => trim($u['nama']), 'isi' => $u['isi']]);
+            $grosir = $u['harga_grosir'] ?? null;
+
+            $unit = $product->units()->create([
+                'nama' => trim($u['nama']),
+                'isi' => $u['isi'],
+                'harga_grosir' => ($grosir === null || $grosir === '') ? null : $grosir,
+            ]);
             foreach ($u['prices'] as $p) {
                 $unit->prices()->create(['min_qty' => $p['min_qty'], 'harga' => $p['harga']]);
             }

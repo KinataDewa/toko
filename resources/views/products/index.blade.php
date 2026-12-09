@@ -30,7 +30,7 @@
         <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
                 <h1 class="text-2xl font-bold tracking-tight text-slate-900">Produk</h1>
-                <p class="text-sm text-slate-500">Daftar barang, stok, dan harga jual bertingkat.</p>
+                <p class="text-sm text-slate-500">Daftar barang, stok, harga jual bertingkat, dan harga grosir.</p>
             </div>
             @if ($isOwner)
                 <a href="{{ route('products.create') }}"
@@ -138,6 +138,12 @@
                                             <span class="font-semibold text-slate-900">{{ $rp($price->harga) }}</span>
                                         </span>
                                     @endforeach
+                                    @if ($unit->harga_grosir !== null)
+                                        <span class="inline-flex items-center gap-1 rounded-lg bg-blue-50 px-2 py-1 text-xs ring-1 ring-blue-200">
+                                            <span class="font-medium text-blue-800">Grosir</span>
+                                            <span class="font-semibold text-blue-900">{{ $rp($unit->harga_grosir) }}</span>
+                                        </span>
+                                    @endif
                                 </div>
                             </div>
                         @endforeach

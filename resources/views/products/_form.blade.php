@@ -11,6 +11,7 @@
         $initialUnits = $product->units->map(fn ($u) => [
             'nama' => $u->nama,
             'isi' => (float) $u->isi,
+            'harga_grosir' => $u->harga_grosir !== null ? (float) $u->harga_grosir : '',
             'prices' => $u->prices->map(fn ($p) => [
                 'min_qty' => (float) $p->min_qty,
                 'harga' => (float) $p->harga,
@@ -24,13 +25,14 @@
         return {
             satuan: initialSatuan || 'bungkus',
             units: (initialUnits && initialUnits.length) ? initialUnits
-                : [{ nama: 'bungkus', isi: 1, prices: [{ min_qty: 1, harga: '' }] }],
+                : [{ nama: 'bungkus', isi: 1, harga_grosir: '', prices: [{ min_qty: 1, harga: '' }] }],
             init() {
                 this.units[0].isi = 1;
                 this.units[0].nama = this.satuan;
+                this.units.forEach(u => { if (u.harga_grosir === undefined || u.harga_grosir === null) { u.harga_grosir = ''; } });
                 this.$watch('satuan', v => { this.units[0].nama = v; });
             },
-            addUnit() { this.units.push({ nama: '', isi: '', prices: [{ min_qty: 1, harga: '' }] }); },
+            addUnit() { this.units.push({ nama: '', isi: '', harga_grosir: '', prices: [{ min_qty: 1, harga: '' }] }); },
             removeUnit(i) { this.units.splice(i, 1); },
             addPrice(u) { u.prices.push({ min_qty: '', harga: '' }); },
             removePrice(u, j) { u.prices.splice(j, 1); },
@@ -181,6 +183,17 @@
                         <button type="button" @click="addPrice(u)" class="text-sm font-medium text-blue-800 hover:underline">
                             + Tambah tingkat harga (harga lebih murah kalau beli banyak)
                         </button>
+                    </div>
+
+                    {{-- Harga grosir --}}
+                    <div class="mt-4 rounded-xl bg-white p-3 ring-1 ring-blue-200 sm:p-4">
+                        <label class="text-sm font-semibold text-blue-900" x-text="'Harga grosir per ' + (u.nama || 'satuan') + ' (Rp)'"></label>
+                        <input type="number" step="any" min="0" inputmode="decimal"
+                               :name="`units[${i}][harga_grosir]`" x-model="u.harga_grosir"
+                               placeholder="kosong = tidak ada harga grosir" class="{{ $input }}">
+                        <p class="mt-1 text-xs text-slate-500">
+                            Dipakai kalau kasir menyalakan Mode grosir, berapa pun jumlah belinya. Tidak boleh di bawah modal.
+                        </p>
                     </div>
                 </div>
             </template>

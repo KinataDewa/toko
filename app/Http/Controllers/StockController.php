@@ -46,6 +46,8 @@ class StockController extends Controller
             'items.*.prices.*' => 'array',
             'items.*.prices.*.*.min_qty' => 'required|numeric|min:0.001',
             'items.*.prices.*.*.harga' => 'required|numeric|min:0',
+            'items.*.grosir' => 'nullable|array',
+            'items.*.grosir.*' => 'nullable|numeric|min:0',
         ], [
             'items.required' => 'Tambahkan minimal satu barang.',
             'items.*.product_id.required' => 'Pilih produk di setiap baris.',
@@ -54,6 +56,7 @@ class StockController extends Controller
             'items.*.jumlah.gt' => 'Jumlah harus lebih dari 0.',
             'items.*.prices.*.*.harga.required' => 'Harga jual tidak boleh kosong.',
             'items.*.prices.*.*.harga.numeric' => 'Harga jual harus berupa angka.',
+            'items.*.grosir.*.numeric' => 'Harga grosir harus berupa angka.',
         ]);
 
         DB::transaction(function () use ($data, $request) {
@@ -81,9 +84,12 @@ class StockController extends Controller
                 // modal lot ini per satuan terkecil (kosong = pakai harga beli produk)
                 $perDasar = $hargaBeli !== null ? $hargaBeli / $isi : (float) $product->harga_beli;
 
-                // harga jual baru berlaku untuk semua stok mulai transaksi berikutnya
+                // harga jual dan harga grosir baru berlaku untuk semua stok mulai transaksi berikutnya
                 if (! empty($row['prices'])) {
                     $this->applyPrices($product, $row['prices'], $i);
+                }
+                if (array_key_exists('grosir', $row) && is_array($row['grosir'])) {
+                    $this->applyGrosir($product, $row['grosir'], $i);
                 }
                 $this->checkCost($product, $perDasar, $i);
 
@@ -283,7 +289,31 @@ class StockController extends Controller
         }
     }
 
-    /** Harga jual termurah tiap satuan tidak boleh di bawah modal lot baru. */
+    /** Ganti harga grosir satuan yang berubah saja. Kosong = hapus harga grosir. */
+    private function applyGrosir(Product $product, array $grosir, int $i): void
+    {
+        $units = ProductUnit::where('product_id', $product->id)->get()->keyBy('id');
+
+        foreach ($grosir as $uid => $val) {
+            $unit = $units[(int) $uid] ?? null;
+            if (! $unit) {
+                throw ValidationException::withMessages([
+                    "items.$i.harga_beli" => "Satuan tidak dikenal untuk {$product->nama}.",
+                ]);
+            }
+
+            $baru = ($val === null || $val === '') ? null : round((float) $val, 2);
+            $lama = $unit->harga_grosir === null ? null : round((float) $unit->harga_grosir, 2);
+
+            if ($baru === $lama) {
+                continue;
+            }
+
+            $unit->update(['harga_grosir' => $baru]);
+        }
+    }
+
+    /** Harga jual termurah dan harga grosir tiap satuan tidak boleh di bawah modal lot baru. */
     private function checkCost(Product $product, float $perDasar, int $i): void
     {
         if ($perDasar <= 0) {
@@ -294,16 +324,23 @@ class StockController extends Controller
         $units = ProductUnit::with('prices')->where('product_id', $product->id)->get();
 
         foreach ($units as $u) {
-            if ($u->prices->isEmpty()) {
-                continue;
-            }
             $modal = $perDasar * (float) $u->isi;
-            $termurah = (float) $u->prices->min('harga');
 
-            if ($termurah + 0.0001 < $modal) {
+            if ($u->prices->isNotEmpty()) {
+                $termurah = (float) $u->prices->min('harga');
+
+                if ($termurah + 0.0001 < $modal) {
+                    throw ValidationException::withMessages([
+                        "items.$i.harga_beli" => "{$product->nama}: harga jual {$u->nama} ({$rp($termurah)}) lebih rendah dari modalnya ({$rp($modal)}). "
+                            . 'Naikkan harga jualnya di bagian Harga jual, atau cek harga beli yang diisi.',
+                    ]);
+                }
+            }
+
+            if ($u->harga_grosir !== null && (float) $u->harga_grosir + 0.0001 < $modal) {
                 throw ValidationException::withMessages([
-                    "items.$i.harga_beli" => "{$product->nama}: harga jual {$u->nama} ({$rp($termurah)}) lebih rendah dari modalnya ({$rp($modal)}). "
-                        . 'Naikkan harga jualnya di bagian Harga jual, atau cek harga beli yang diisi.',
+                    "items.$i.harga_beli" => "{$product->nama}: harga grosir {$u->nama} ({$rp($u->harga_grosir)}) lebih rendah dari modalnya ({$rp($modal)}). "
+                        . 'Naikkan harga grosirnya, atau cek harga beli yang diisi.',
                 ]);
             }
         }
@@ -326,6 +363,7 @@ class StockController extends Controller
                     'id' => $u->id,
                     'nama' => $u->nama,
                     'isi' => (float) $u->isi,
+                    'harga_grosir' => $u->harga_grosir !== null ? (float) $u->harga_grosir : null,
                     'prices' => $u->prices->map(fn ($pr) => [
                         'min_qty' => (float) $pr->min_qty,
                         'harga' => (float) $pr->harga,
