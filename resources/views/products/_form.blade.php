@@ -1,6 +1,6 @@
 @php
-    $input = 'mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm shadow-sm placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 read-only:bg-slate-100 read-only:text-slate-500';
-    $inputBare = 'block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm shadow-sm placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 read-only:bg-slate-100 read-only:text-slate-500';
+    $input = 'mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm shadow-sm placeholder:text-slate-400 focus:border-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-700/15 read-only:bg-slate-100 read-only:text-slate-500';
+    $inputBare = 'block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm shadow-sm placeholder:text-slate-400 focus:border-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-700/15 read-only:bg-slate-100 read-only:text-slate-500';
     $label = 'block text-sm font-medium text-slate-700';
 
     $product = $product ?? null;
@@ -51,7 +51,7 @@
 
 <form method="POST" action="{{ $action }}"
       x-data="productForm({{ Js::from($initialUnits) }}, {{ Js::from(old('satuan_dasar', $product?->satuan_dasar ?? 'bungkus')) }})"
-      class="mx-auto max-w-4xl space-y-6">
+      class="mx-auto max-w-4xl space-y-5">
     @csrf
     @if ($httpMethod !== 'POST')
         @method($httpMethod)
@@ -91,9 +91,10 @@
             </div>
 
             <div>
-                <label for="harga_beli" class="{{ $label }}">Harga beli per satuan terkecil (Rp)</label>
+                <label for="harga_beli" class="{{ $label }}">Harga beli acuan per satuan terkecil (Rp)</label>
                 <input id="harga_beli" name="harga_beli" type="number" step="any" min="0" inputmode="decimal"
                        value="{{ old('harga_beli', $product?->harga_beli) }}" required class="{{ $input }}">
+                <p class="mt-1 text-xs text-slate-500">Jadi isian otomatis di Stok Masuk. Modal tiap stok tersimpan sendiri saat stok masuk.</p>
             </div>
 
             <div>
@@ -107,7 +108,7 @@
                 <label class="inline-flex items-start gap-3 text-sm text-slate-700">
                     <input type="hidden" name="boleh_desimal" value="0">
                     <input type="checkbox" name="boleh_desimal" value="1" @checked(old('boleh_desimal', $product?->boleh_desimal))
-                           class="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500">
+                           class="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-800 focus:ring-blue-700">
                     <span>Boleh desimal<br><span class="text-xs text-slate-500">Untuk barang timbangan, mis. 2,5 kg</span></span>
                 </label>
             </div>
@@ -125,12 +126,12 @@
 
         <div class="mt-5 space-y-4">
             <template x-for="(u, i) in units" :key="i">
-                <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">
                     <div class="grid gap-3 sm:grid-cols-12 sm:items-end">
                         <div class="sm:col-span-4">
                             <label class="{{ $label }}">
                                 Nama satuan
-                                <span x-show="i === 0" class="ml-1 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-emerald-700">terkecil</span>
+                                <span x-show="i === 0" class="ml-1 rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-blue-800">terkecil</span>
                             </label>
                             <input type="text" :name="`units[${i}][nama]`" x-model="u.nama" :readonly="i === 0" required
                                    placeholder="kardus / slop / bal" class="{{ $input }}">
@@ -177,7 +178,7 @@
                                 </button>
                             </div>
                         </template>
-                        <button type="button" @click="addPrice(u)" class="text-sm font-medium text-emerald-600 hover:underline">
+                        <button type="button" @click="addPrice(u)" class="text-sm font-medium text-blue-800 hover:underline">
                             + Tambah tingkat harga (harga lebih murah kalau beli banyak)
                         </button>
                     </div>
@@ -186,7 +187,7 @@
         </div>
 
         <button type="button" @click="addUnit()"
-                class="mt-4 inline-flex items-center gap-2 rounded-xl border border-dashed border-emerald-300 px-4 py-2.5 text-sm font-medium text-emerald-700 hover:bg-emerald-50">
+                class="mt-4 inline-flex items-center gap-2 rounded-xl border border-dashed border-blue-300 px-4 py-2.5 text-sm font-medium text-blue-800 hover:bg-blue-50">
             + Tambah satuan besar (kardus / slop / bal)
         </button>
     </section>
@@ -194,7 +195,7 @@
     {{-- Tombol simpan --}}
     <div class="sticky bottom-0 -mx-4 flex items-center justify-end gap-3 border-t border-slate-200 bg-white/90 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-2xl sm:border">
         <a href="{{ route('products.index') }}" class="rounded-xl px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100">Batal</a>
-        <button type="submit" class="rounded-xl bg-emerald-600 px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700">
+        <button type="submit" class="rounded-xl bg-blue-800 px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-900">
             {{ $submit }}
         </button>
     </div>

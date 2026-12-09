@@ -1,15 +1,16 @@
 @php
-    $input = 'mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm shadow-sm placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20';
+    $input = 'mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm shadow-sm placeholder:text-slate-400 focus:border-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-700/15';
     $label = 'block text-sm font-medium text-slate-700';
     $fmt = fn ($n) => rtrim(rtrim(number_format((float) $n, 3, ',', '.'), '0'), ',');
     $rp = fn ($n) => 'Rp' . number_format((float) $n, 0, ',', '.');
     $tipeLabel = ['masuk' => 'Stok masuk', 'keluar' => 'Terjual', 'batal' => 'Batal jual', 'koreksi' => 'Koreksi'];
+    $filters = ['semua' => 'Semua', 'masuk' => 'Masuk', 'keluar' => 'Terjual', 'koreksi' => 'Koreksi', 'batal' => 'Batal'];
 @endphp
 
 <x-app-layout>
     <x-slot name="header">
         <h1 class="text-2xl font-bold tracking-tight text-slate-900">Stok masuk</h1>
-        <p class="text-sm text-slate-500">Catat barang yang datang. Harga beli menempel pada stok yang masuk ini, harga jual berlaku untuk semua stok.</p>
+        <p class="text-sm text-slate-500">Catat barang yang datang. Harga beli menempel pada stok yang masuk, harga jual berlaku untuk semua stok.</p>
     </x-slot>
 
     <script>
@@ -110,103 +111,126 @@
         </div>
     @endif
 
-    @if ($products->isEmpty())
-        <div class="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
-            <div class="font-semibold text-slate-900">Belum ada produk aktif</div>
-            <p class="mt-1 text-sm text-slate-500">Tambahkan produk dulu di menu Produk, baru catat stok masuk.</p>
-            <a href="{{ route('products.create') }}" class="mt-4 inline-block rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700">Tambah produk</a>
+    <div x-data="{ tab: 'form' }">
+        {{-- Tab --}}
+        <div class="mb-5 inline-flex max-w-full overflow-x-auto rounded-xl bg-slate-200/70 p-1 text-sm">
+            <button type="button" @click="tab = 'form'"
+                    :class="tab === 'form' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'"
+                    class="shrink-0 rounded-lg px-4 py-1.5 font-medium transition">Catat stok</button>
+            <button type="button" @click="tab = 'lot'"
+                    :class="tab === 'lot' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'"
+                    class="shrink-0 rounded-lg px-4 py-1.5 font-medium transition">
+                Lot stok aktif <span class="ml-1 rounded-full bg-slate-300/70 px-1.5 text-xs">{{ $lots->count() }}</span>
+            </button>
+            <button type="button" @click="tab = 'riwayat'"
+                    :class="tab === 'riwayat' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'"
+                    class="shrink-0 rounded-lg px-4 py-1.5 font-medium transition">Riwayat</button>
         </div>
-    @else
-        <form method="POST" action="{{ route('stock.store') }}"
-              x-data="stockForm({{ Js::from($products) }}, {{ Js::from(old('items')) }})"
-              class="mx-auto max-w-4xl space-y-4">
-            @csrf
 
-            <section class="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-                <h2 class="font-semibold text-slate-900">Barang yang datang</h2>
+        {{-- ===== Catat stok ===== --}}
+        <div x-show="tab === 'form'" class="max-w-5xl">
+            @if ($products->isEmpty())
+                <div class="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
+                    <div class="font-semibold text-slate-900">Belum ada produk aktif</div>
+                    <p class="mt-1 text-sm text-slate-500">Tambahkan produk dulu di menu Produk, baru catat stok masuk.</p>
+                    <a href="{{ route('products.create') }}" class="mt-4 inline-block rounded-xl bg-blue-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-900">Tambah produk</a>
+                </div>
+            @else
+                <form method="POST" action="{{ route('stock.store') }}"
+                      x-data="stockForm({{ Js::from($products) }}, {{ Js::from(old('items')) }})"
+                      class="space-y-4">
+                    @csrf
 
-                <template x-for="(r, i) in rows" :key="i">
-                    <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                        <div class="grid gap-3 sm:grid-cols-12">
-                            {{-- Produk --}}
-                            <div class="sm:col-span-6">
-                                <label class="{{ $label }}">Produk</label>
-                                <select :name="`items[${i}][product_id]`" x-model="r.product_id" @change="onProduct(r)" required class="{{ $input }}">
-                                    <option value="">Pilih produk…</option>
-                                    <template x-for="p in products" :key="p.id">
-                                        <option :value="p.id" :selected="String(p.id) === String(r.product_id)" x-text="p.nama"></option>
-                                    </template>
-                                </select>
+                    <template x-for="(r, i) in rows" :key="i">
+                        <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+                            <div class="mb-3 flex items-center justify-between">
+                                <span class="text-xs font-semibold uppercase tracking-wide text-slate-400" x-text="'Barang ' + (i + 1)"></span>
+                                <button type="button" x-show="rows.length > 1" @click="removeRow(i)"
+                                        class="rounded-lg px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50">Hapus</button>
                             </div>
 
-                            {{-- Jumlah --}}
-                            <div class="sm:col-span-3">
-                                <label class="{{ $label }}" x-text="unit(r) ? 'Jumlah (' + unit(r).nama + ')' : 'Jumlah'"></label>
-                                <input type="number" step="any" min="0" inputmode="decimal"
-                                       :name="`items[${i}][jumlah]`" x-model="r.jumlah" required class="{{ $input }}">
-                            </div>
-
-                            {{-- Harga beli --}}
-                            <div class="sm:col-span-3">
-                                <label class="{{ $label }}" x-text="unit(r) ? 'Harga beli / ' + unit(r).nama : 'Harga beli'"></label>
-                                <input type="number" step="any" min="0" inputmode="decimal" placeholder="kosong = harga beli produk"
-                                       :name="`items[${i}][harga_beli]`" x-model="r.harga_beli" class="{{ $input }}">
-                            </div>
-
-                            {{-- Tombol mode satuan --}}
-                            <div class="sm:col-span-12">
-                                <label class="{{ $label }}">Hitung per</label>
-                                <input type="hidden" :name="`items[${i}][unit_id]`" :value="r.unit_id">
-
-                                <div class="mt-1 flex flex-wrap gap-2">
-                                    <template x-for="u in unitsOf(r)" :key="u.id">
-                                        <button type="button" @click="setUnit(r, u)"
-                                                :class="String(r.unit_id) === String(u.id)
-                                                    ? 'bg-emerald-600 text-white shadow-sm'
-                                                    : 'bg-white text-slate-700 ring-1 ring-slate-300 hover:bg-slate-100'"
-                                                class="rounded-xl px-4 py-2 text-sm font-medium transition">
-                                            <span x-text="u.nama.charAt(0).toUpperCase() + u.nama.slice(1)"></span>
-                                            <span x-show="u.isi > 1" class="ml-1 text-xs opacity-75" x-text="'(isi ' + fmt(u.isi) + ')'"></span>
-                                        </button>
-                                    </template>
-                                    <span x-show="! product(r)" class="py-2 text-sm text-slate-400">Pilih produk dulu.</span>
+                            <div class="grid gap-3 sm:grid-cols-12">
+                                {{-- Produk --}}
+                                <div class="sm:col-span-6">
+                                    <label class="{{ $label }}">Produk</label>
+                                    <select :name="`items[${i}][product_id]`" x-model="r.product_id" @change="onProduct(r)" required class="{{ $input }}">
+                                        <option value="">Pilih produk…</option>
+                                        <template x-for="p in products" :key="p.id">
+                                            <option :value="p.id" :selected="String(p.id) === String(r.product_id)" x-text="p.nama"></option>
+                                        </template>
+                                    </select>
+                                    <p x-show="product(r)" class="mt-1 text-xs text-slate-500"
+                                       x-text="product(r) ? 'Stok sekarang ' + fmt(product(r).stok) + ' ' + product(r).satuan_dasar : ''"></p>
                                 </div>
-                            </div>
 
-                            {{-- Harga jual --}}
-                            <div class="sm:col-span-12" x-show="product(r)">
-                                <div class="{{ $label }}">Harga jual</div>
-                                <p class="mb-2 text-xs text-slate-500">
-                                    Ubah kalau harga berubah. Berlaku untuk semua stok (lama dan baru) mulai transaksi berikutnya, naik atau turun.
-                                    Transaksi yang sudah terjadi tidak berubah.
-                                </p>
-                                <div class="grid gap-3 sm:grid-cols-2">
-                                    <template x-for="u in r.prices" :key="u.id">
-                                        <div class="rounded-xl bg-white p-3 ring-1 ring-slate-200">
-                                            <div class="flex items-baseline justify-between gap-2 text-sm">
-                                                <span class="font-medium text-slate-800" x-text="u.nama + (u.isi > 1 ? ' (isi ' + fmt(u.isi) + ')' : '')"></span>
-                                                <span class="text-xs text-slate-500" x-text="'Modal ' + rp(modalUnit(r, u))"></span>
-                                            </div>
-                                            <template x-for="(t, ti) in u.tiers" :key="ti">
-                                                <div class="mt-2 flex items-center gap-2">
-                                                    <input type="hidden" :name="`items[${i}][prices][${u.id}][${ti}][min_qty]`" :value="t.min_qty">
-                                                    <span class="w-28 shrink-0 text-xs text-slate-500" x-text="'mulai ' + fmt(t.min_qty) + ' ' + u.nama"></span>
-                                                    <input type="number" step="any" min="0" inputmode="decimal"
-                                                           :name="`items[${i}][prices][${u.id}][${ti}][harga]`" x-model="t.harga"
-                                                           class="block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20">
+                                {{-- Jumlah --}}
+                                <div class="sm:col-span-3">
+                                    <label class="{{ $label }}" x-text="unit(r) ? 'Jumlah (' + unit(r).nama + ')' : 'Jumlah'"></label>
+                                    <input type="number" step="any" min="0" inputmode="decimal"
+                                           :name="`items[${i}][jumlah]`" x-model="r.jumlah" required class="{{ $input }}">
+                                </div>
+
+                                {{-- Harga beli --}}
+                                <div class="sm:col-span-3">
+                                    <label class="{{ $label }}" x-text="unit(r) ? 'Harga beli / ' + unit(r).nama : 'Harga beli'"></label>
+                                    <input type="number" step="any" min="0" inputmode="decimal" placeholder="kosong = harga acuan"
+                                           :name="`items[${i}][harga_beli]`" x-model="r.harga_beli" class="{{ $input }}">
+                                </div>
+
+                                {{-- Mode satuan --}}
+                                <div class="sm:col-span-12">
+                                    <label class="{{ $label }}">Hitung per</label>
+                                    <input type="hidden" :name="`items[${i}][unit_id]`" :value="r.unit_id">
+
+                                    <div class="mt-1 flex flex-wrap gap-2">
+                                        <template x-for="u in unitsOf(r)" :key="u.id">
+                                            <button type="button" @click="setUnit(r, u)"
+                                                    :class="String(r.unit_id) === String(u.id)
+                                                        ? 'bg-blue-800 text-white shadow-sm'
+                                                        : 'bg-white text-slate-700 ring-1 ring-slate-300 hover:bg-slate-100'"
+                                                    class="rounded-xl px-4 py-2 text-sm font-medium transition">
+                                                <span x-text="u.nama.charAt(0).toUpperCase() + u.nama.slice(1)"></span>
+                                                <span x-show="u.isi > 1" class="ml-1 text-xs opacity-75" x-text="'(isi ' + fmt(u.isi) + ')'"></span>
+                                            </button>
+                                        </template>
+                                        <span x-show="! product(r)" class="py-2 text-sm text-slate-400">Pilih produk dulu.</span>
+                                    </div>
+                                </div>
+
+                                {{-- Harga jual --}}
+                                <div class="sm:col-span-12" x-show="product(r)">
+                                    <div class="rounded-xl bg-slate-50 p-3 sm:p-4">
+                                        <div class="flex flex-wrap items-baseline justify-between gap-x-3">
+                                            <div class="text-sm font-semibold text-slate-800">Harga jual</div>
+                                            <div class="text-xs text-slate-500">Ubah kalau harga berubah. Berlaku untuk semua stok mulai transaksi berikutnya.</div>
+                                        </div>
+                                        <div class="mt-3 grid gap-3 sm:grid-cols-2">
+                                            <template x-for="u in r.prices" :key="u.id">
+                                                <div class="rounded-xl bg-white p-3 ring-1 ring-slate-200">
+                                                    <div class="flex items-baseline justify-between gap-2 text-sm">
+                                                        <span class="font-medium text-slate-800" x-text="u.nama + (u.isi > 1 ? ' (isi ' + fmt(u.isi) + ')' : '')"></span>
+                                                        <span class="text-xs text-slate-500" x-text="'Modal ' + rp(modalUnit(r, u))"></span>
+                                                    </div>
+                                                    <template x-for="(t, ti) in u.tiers" :key="ti">
+                                                        <div class="mt-2 flex items-center gap-2">
+                                                            <input type="hidden" :name="`items[${i}][prices][${u.id}][${ti}][min_qty]`" :value="t.min_qty">
+                                                            <span class="w-28 shrink-0 text-xs text-slate-500" x-text="'mulai ' + fmt(t.min_qty) + ' ' + u.nama"></span>
+                                                            <input type="number" step="any" min="0" inputmode="decimal"
+                                                                   :name="`items[${i}][prices][${u.id}][${ti}][harga]`" x-model="t.harga"
+                                                                   class="block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-700/15">
+                                                        </div>
+                                                    </template>
+                                                    <p x-show="rugi(r, u)" class="mt-2 text-xs font-medium text-red-600">Harga jual lebih rendah dari modal.</p>
                                                 </div>
                                             </template>
-                                            <p x-show="rugi(r, u)" class="mt-2 text-xs font-medium text-red-600">Harga jual lebih rendah dari modal.</p>
                                         </div>
-                                    </template>
+                                        <p class="mt-2 text-xs text-slate-400">Menambah atau menghapus tingkat harga dilakukan di menu Produk → Edit.</p>
+                                    </div>
                                 </div>
-                                <p class="mt-2 text-xs text-slate-400">Menambah atau menghapus tingkat harga dilakukan di menu Produk → Edit.</p>
                             </div>
-                        </div>
 
-                        {{-- Pratinjau hasil --}}
-                        <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-                            <div>
+                            {{-- Pratinjau hasil --}}
+                            <div class="mt-3 text-xs text-slate-500">
                                 <template x-if="product(r) && unit(r) && Number(r.jumlah) > 0">
                                     <span>
                                         <b class="text-slate-800" x-text="fmt(r.jumlah) + ' ' + unit(r).nama"></b>
@@ -219,110 +243,116 @@
                                     </span>
                                 </template>
                             </div>
-                            <button type="button" x-show="rows.length > 1" @click="removeRow(i)"
-                                    class="rounded-lg px-2 py-1 font-medium text-red-600 hover:bg-red-50">Hapus baris</button>
-                        </div>
+                        </section>
+                    </template>
+
+                    <button type="button" @click="addRow()"
+                            class="inline-flex items-center gap-2 rounded-xl border border-dashed border-blue-300 bg-white px-4 py-2.5 text-sm font-medium text-blue-800 hover:bg-blue-50">
+                        + Tambah barang
+                    </button>
+
+                    <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+                        <label for="catatan" class="{{ $label }}">Catatan <span class="font-normal text-slate-400">(opsional, mis. nama supplier)</span></label>
+                        <input id="catatan" name="catatan" type="text" value="{{ old('catatan') }}" maxlength="255" class="{{ $input }}">
+                    </section>
+
+                    <div class="sticky bottom-0 -mx-4 flex items-center justify-between gap-3 border-t border-slate-200 bg-white/90 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-2xl sm:border">
+                        <span class="text-sm text-slate-500" x-text="rows.length + ' barang'"></span>
+                        <button type="submit" class="rounded-xl bg-blue-800 px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-900">
+                            Simpan stok masuk
+                        </button>
                     </div>
-                </template>
+                </form>
+            @endif
+        </div>
 
-                <button type="button" @click="addRow()"
-                        class="inline-flex items-center gap-2 rounded-xl border border-dashed border-emerald-300 px-4 py-2.5 text-sm font-medium text-emerald-700 hover:bg-emerald-50">
-                    + Tambah barang
-                </button>
-
-                <div>
-                    <label for="catatan" class="{{ $label }}">Catatan <span class="font-normal text-slate-400">(opsional, mis. nama supplier)</span></label>
-                    <input id="catatan" name="catatan" type="text" value="{{ old('catatan') }}" maxlength="255" class="{{ $input }}">
-                </div>
-            </section>
-
-            <div class="sticky bottom-0 -mx-4 flex items-center justify-end border-t border-slate-200 bg-white/90 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-2xl sm:border">
-                <button type="submit" class="rounded-xl bg-emerald-600 px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700">
-                    Simpan stok masuk
-                </button>
+        {{-- ===== Lot stok aktif ===== --}}
+        <section x-show="tab === 'lot'" x-cloak class="max-w-5xl">
+            <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                <p class="text-sm text-slate-500">Setiap stok masuk punya modalnya sendiri. Lot paling atas terjual duluan.</p>
+                <div class="text-sm text-slate-600">Nilai stok (modal asli): <b class="text-slate-900">{{ $rp($nilaiStok) }}</b></div>
             </div>
-        </form>
-    @endif
 
-    {{-- Lot stok aktif --}}
-    <section class="mx-auto mt-8 max-w-4xl">
-        <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-            <h2 class="font-semibold text-slate-900">Lot stok aktif <span class="text-xs font-normal text-slate-400">(yang paling atas terjual duluan)</span></h2>
-            <div class="text-sm text-slate-600">Nilai stok (modal asli): <b class="text-slate-900">{{ $rp($nilaiStok) }}</b></div>
-        </div>
-
-        <div class="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <table class="min-w-full text-sm">
-                <thead class="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
-                    <tr>
-                        <th class="px-4 py-3">Produk</th>
-                        <th class="px-4 py-3">Masuk</th>
-                        <th class="px-4 py-3 text-right">Sisa</th>
-                        <th class="px-4 py-3 text-right">Modal / satuan terkecil</th>
-                        <th class="px-4 py-3 text-right">Nilai</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                    @forelse ($lots as $l)
+            <div class="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+                <table class="min-w-full text-sm">
+                    <thead class="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
                         <tr>
-                            <td class="px-4 py-3 font-medium text-slate-900">{{ $l->product->nama }}</td>
-                            <td class="whitespace-nowrap px-4 py-3 text-slate-500">{{ $l->created_at->format('d/m/Y') }}</td>
-                            <td class="whitespace-nowrap px-4 py-3 text-right">{{ $fmt($l->qty_sisa) }} {{ $l->product->satuan_dasar }}</td>
-                            <td class="whitespace-nowrap px-4 py-3 text-right">{{ $rp($l->harga_beli) }}</td>
-                            <td class="whitespace-nowrap px-4 py-3 text-right font-semibold text-slate-900">{{ $rp($l->qty_sisa * $l->harga_beli) }}</td>
+                            <th class="px-4 py-3">Produk</th>
+                            <th class="px-4 py-3">Masuk</th>
+                            <th class="px-4 py-3 text-right">Sisa</th>
+                            <th class="px-4 py-3 text-right">Modal / satuan terkecil</th>
+                            <th class="px-4 py-3 text-right">Nilai</th>
                         </tr>
-                    @empty
-                        <tr><td colspan="5" class="px-4 py-8 text-center text-slate-500">Belum ada lot stok.</td></tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-    </section>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @forelse ($lots as $l)
+                            <tr>
+                                <td class="px-4 py-3 font-medium text-slate-900">{{ $l->product->nama }}</td>
+                                <td class="whitespace-nowrap px-4 py-3 text-slate-500">{{ $l->created_at->format('d/m/Y') }}</td>
+                                <td class="whitespace-nowrap px-4 py-3 text-right">{{ $fmt($l->qty_sisa) }} {{ $l->product->satuan_dasar }}</td>
+                                <td class="whitespace-nowrap px-4 py-3 text-right text-slate-600">{{ $rp($l->harga_beli) }}</td>
+                                <td class="whitespace-nowrap px-4 py-3 text-right font-semibold text-slate-900">{{ $rp($l->qty_sisa * $l->harga_beli) }}</td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="5" class="px-4 py-10 text-center text-slate-500">Belum ada lot stok.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </section>
 
-    {{-- Riwayat --}}
-    <section class="mx-auto mt-8 max-w-4xl">
-        <h2 class="mb-3 font-semibold text-slate-900">Riwayat stok terbaru</h2>
+        {{-- ===== Riwayat ===== --}}
+        <section x-show="tab === 'riwayat'" x-cloak x-data="{ f: 'semua' }" class="max-w-5xl">
+            <div class="mb-3 flex flex-wrap gap-2">
+                @foreach ($filters as $k => $v)
+                    <button type="button" @click="f = '{{ $k }}'"
+                            :class="f === '{{ $k }}' ? 'bg-blue-800 text-white shadow-sm' : 'bg-white text-slate-600 ring-1 ring-slate-300 hover:bg-slate-100'"
+                            class="rounded-full px-4 py-1.5 text-sm font-medium transition">{{ $v }}</button>
+                @endforeach
+            </div>
 
-        <div class="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <table class="min-w-full text-sm">
-                <thead class="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
-                    <tr>
-                        <th class="px-4 py-3">Waktu</th>
-                        <th class="px-4 py-3">Produk</th>
-                        <th class="px-4 py-3">Jumlah</th>
-                        <th class="px-4 py-3">Stok setelah</th>
-                        <th class="px-4 py-3">Oleh</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                    @forelse ($movements as $m)
+            <div class="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+                <table class="min-w-full text-sm">
+                    <thead class="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
                         <tr>
-                            <td class="whitespace-nowrap px-4 py-3 text-slate-500">{{ $m->created_at->format('d/m/Y H:i') }}</td>
-                            <td class="px-4 py-3">
-                                <div class="font-medium text-slate-900">{{ $m->product->nama }}</div>
-                                <div class="text-xs text-slate-500">
-                                    {{ $tipeLabel[$m->tipe] ?? $m->tipe }}@if ($m->catatan) · {{ $m->catatan }}@endif
-                                </div>
-                            </td>
-                            <td class="whitespace-nowrap px-4 py-3">
-                                <span class="font-semibold {{ (float) $m->qty >= 0 ? 'text-emerald-700' : 'text-red-600' }}">
-                                    {{ (float) $m->qty >= 0 ? '+' : '' }}{{ $fmt((float) $m->qty >= 0 ? abs($m->jumlah) : -abs($m->jumlah)) }} {{ $m->satuan }}
-                                </span>
-                                @if ((float) $m->isi > 1)
-                                    <div class="text-xs text-slate-500">= {{ $fmt($m->qty) }} {{ $m->product->satuan_dasar }}</div>
-                                @endif
-                                @if ($m->tipe === 'masuk' && $m->harga_beli !== null)
-                                    <div class="text-xs text-slate-500">beli {{ $rp($m->harga_beli) }} / {{ $m->satuan }}</div>
-                                @endif
-                            </td>
-                            <td class="whitespace-nowrap px-4 py-3">{{ $fmt($m->stok_sesudah) }} {{ $m->product->satuan_dasar }}</td>
-                            <td class="whitespace-nowrap px-4 py-3 text-slate-500">{{ $m->user?->name ?? '-' }}</td>
+                            <th class="px-4 py-3">Waktu</th>
+                            <th class="px-4 py-3">Produk</th>
+                            <th class="px-4 py-3">Jumlah</th>
+                            <th class="px-4 py-3">Stok setelah</th>
+                            <th class="px-4 py-3">Oleh</th>
                         </tr>
-                    @empty
-                        <tr><td colspan="5" class="px-4 py-8 text-center text-slate-500">Belum ada catatan stok.</td></tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-    </section>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @forelse ($movements as $m)
+                            <tr x-show="f === 'semua' || f === '{{ $m->tipe }}'">
+                                <td class="whitespace-nowrap px-4 py-3 text-slate-500">{{ $m->created_at->format('d/m/Y H:i') }}</td>
+                                <td class="px-4 py-3">
+                                    <div class="font-medium text-slate-900">{{ $m->product->nama }}</div>
+                                    <div class="text-xs text-slate-500">
+                                        {{ $tipeLabel[$m->tipe] ?? $m->tipe }}@if ($m->catatan) · {{ $m->catatan }}@endif
+                                    </div>
+                                </td>
+                                <td class="whitespace-nowrap px-4 py-3">
+                                    <span class="font-semibold {{ (float) $m->qty >= 0 ? 'text-emerald-700' : 'text-red-600' }}">
+                                        {{ (float) $m->qty >= 0 ? '+' : '' }}{{ $fmt((float) $m->qty >= 0 ? abs($m->jumlah) : -abs($m->jumlah)) }} {{ $m->satuan }}
+                                    </span>
+                                    @if ((float) $m->isi > 1)
+                                        <div class="text-xs text-slate-500">= {{ $fmt($m->qty) }} {{ $m->product->satuan_dasar }}</div>
+                                    @endif
+                                    @if ($m->tipe === 'masuk' && $m->harga_beli !== null)
+                                        <div class="text-xs text-slate-500">beli {{ $rp($m->harga_beli) }} / {{ $m->satuan }}</div>
+                                    @endif
+                                </td>
+                                <td class="whitespace-nowrap px-4 py-3">{{ $fmt($m->stok_sesudah) }} {{ $m->product->satuan_dasar }}</td>
+                                <td class="whitespace-nowrap px-4 py-3 text-slate-500">{{ $m->user?->name ?? '-' }}</td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="5" class="px-4 py-10 text-center text-slate-500">Belum ada catatan stok.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+            <p class="mt-2 text-xs text-slate-400">Menampilkan 30 catatan terbaru.</p>
+        </section>
+    </div>
 </x-app-layout>

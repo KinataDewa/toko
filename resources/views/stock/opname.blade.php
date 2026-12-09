@@ -1,5 +1,5 @@
 @php
-    $input = 'block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm shadow-sm placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20';
+    $input = 'block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm shadow-sm placeholder:text-slate-400 focus:border-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-700/15';
     $label = 'mb-1 block text-sm font-medium text-slate-700';
     $fmt = fn ($n) => rtrim(rtrim(number_format((float) $n, 3, ',', '.'), '0'), ',');
 @endphp
@@ -92,7 +92,7 @@
             <p class="mt-1 text-sm text-slate-500">Tambahkan produk dulu di menu Produk.</p>
         </div>
     @else
-        <div class="mx-auto max-w-4xl space-y-4">
+        <div class="max-w-5xl space-y-8">
             <form method="POST" action="{{ route('stock.adjust') }}"
                   x-data="opnameForm({{ Js::from($products) }}, {{ Js::from(old('items')) }}, {{ Js::from(old('alasan')) }}, {{ Js::from(old('mode')) }})"
                   @submit="if (!confirm(mode === 'kurangi' ? 'Stok akan dikurangi sesuai jumlah yang kamu isi. Lanjutkan?' : 'Stok akan diganti sesuai hasil hitungmu. Lanjutkan?')) { $event.preventDefault(); }"
@@ -103,106 +103,120 @@
                 {{-- Pilih mode --}}
                 <div class="grid gap-3 sm:grid-cols-2">
                     <button type="button" @click="setMode('sisa')"
-                            :class="mode === 'sisa' ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500/20' : 'border-slate-200 bg-white hover:bg-slate-50'"
-                            class="rounded-2xl border p-4 text-left shadow-sm transition">
+                            :class="mode === 'sisa' ? 'border-blue-700 bg-blue-50 ring-2 ring-blue-700/15' : 'border-slate-200 bg-white hover:bg-slate-50'"
+                            class="relative rounded-2xl border p-4 text-left shadow-sm transition">
+                        <span class="absolute right-3 top-3 grid h-5 w-5 place-items-center rounded-full"
+                              :class="mode === 'sisa' ? 'bg-blue-800 text-white' : 'border border-slate-300 text-transparent'">
+                            <svg class="h-3 w-3" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                        </span>
                         <div class="font-semibold text-slate-900">Input sisa stok</div>
-                        <div class="mt-1 text-sm text-slate-600">Isi hasil hitung di rak. Stok sistem <b>diganti</b> dengan angka itu.</div>
+                        <div class="mt-1 pr-6 text-sm text-slate-600">Isi hasil hitung di rak. Stok sistem <b>diganti</b> dengan angka itu.</div>
                     </button>
                     <button type="button" @click="setMode('kurangi')"
-                            :class="mode === 'kurangi' ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500/20' : 'border-slate-200 bg-white hover:bg-slate-50'"
-                            class="rounded-2xl border p-4 text-left shadow-sm transition">
+                            :class="mode === 'kurangi' ? 'border-blue-700 bg-blue-50 ring-2 ring-blue-700/15' : 'border-slate-200 bg-white hover:bg-slate-50'"
+                            class="relative rounded-2xl border p-4 text-left shadow-sm transition">
+                        <span class="absolute right-3 top-3 grid h-5 w-5 place-items-center rounded-full"
+                              :class="mode === 'kurangi' ? 'bg-blue-800 text-white' : 'border border-slate-300 text-transparent'">
+                            <svg class="h-3 w-3" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                        </span>
                         <div class="font-semibold text-slate-900">Kurangi stok</div>
-                        <div class="mt-1 text-sm text-slate-600">Isi jumlah yang diambil atau dibuang (mis. 3 bungkus). Stok <b>berkurang</b> sebanyak itu.</div>
+                        <div class="mt-1 pr-6 text-sm text-slate-600">Isi jumlah yang diambil atau dibuang (mis. 3 bungkus). Stok <b>berkurang</b> sebanyak itu.</div>
                     </button>
                 </div>
 
-                <section class="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-                    <div>
-                        <h2 class="font-semibold text-slate-900" x-text="mode === 'kurangi' ? 'Barang yang dikurangi' : 'Barang yang dihitung'"></h2>
-                        <p class="mt-1 text-sm text-slate-500"
-                           x-text="mode === 'kurangi'
-                               ? 'Isi jumlah per satuan. Contoh: mengambil 1 slop dan 3 bungkus, isi slop 1 dan bungkus 3.'
-                               : 'Isi jumlah per satuan. Contoh: ada 2 slop dan 3 bungkus di rak, isi slop 2 dan bungkus 3. Isi 0 kalau habis.'"></p>
-                    </div>
+                <p class="text-sm text-slate-500"
+                   x-text="mode === 'kurangi'
+                       ? 'Isi jumlah per satuan. Contoh: mengambil 1 slop dan 3 bungkus, isi slop 1 dan bungkus 3.'
+                       : 'Isi jumlah per satuan. Contoh: ada 2 slop dan 3 bungkus di rak, isi slop 2 dan bungkus 3. Isi 0 kalau habis.'"></p>
 
-                    <template x-for="(r, i) in rows" :key="r.key">
-                        <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                            <div>
-                                <label class="{{ $label }}">Produk</label>
-                                <select :name="`items[${i}][product_id]`" x-model="r.product_id" @change="onProduct(r)" required class="{{ $input }}">
-                                    <option value="">Pilih produk…</option>
-                                    <template x-for="p in products" :key="p.id">
-                                        <option :value="p.id" :selected="String(p.id) === String(r.product_id)" x-text="p.nama"></option>
-                                    </template>
-                                </select>
-                            </div>
+                {{-- Barang --}}
+                <template x-for="(r, i) in rows" :key="r.key">
+                    <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+                        <div class="mb-3 flex items-center justify-between">
+                            <span class="text-xs font-semibold uppercase tracking-wide text-slate-400"
+                                  x-text="(mode === 'kurangi' ? 'Barang dikurangi ' : 'Barang dihitung ') + (i + 1)"></span>
+                            <button type="button" x-show="rows.length > 1" @click="removeRow(i)"
+                                    class="rounded-lg px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50">Hapus</button>
+                        </div>
 
-                            <div x-show="product(r)" class="mt-3">
-                                <div class="mb-1 text-sm font-medium text-slate-700"
+                        <div>
+                            <label class="{{ $label }}">Produk</label>
+                            <select :name="`items[${i}][product_id]`" x-model="r.product_id" @change="onProduct(r)" required class="{{ $input }}">
+                                <option value="">Pilih produk…</option>
+                                <template x-for="p in products" :key="p.id">
+                                    <option :value="p.id" :selected="String(p.id) === String(r.product_id)" x-text="p.nama"></option>
+                                </template>
+                            </select>
+                        </div>
+
+                        <div x-show="product(r)" class="mt-4">
+                            <div class="mb-1 flex flex-wrap items-baseline justify-between gap-2">
+                                <div class="text-sm font-medium text-slate-700"
                                      x-text="mode === 'kurangi' ? 'Jumlah yang dikurangi' : 'Hasil hitung di rak'"></div>
-                                <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                                    <template x-for="u in unitsOf(r)" :key="u.id">
-                                        <div>
-                                            <div class="mb-1 text-xs text-slate-600"
-                                                 x-text="u.nama + (u.isi > 1 ? ' (isi ' + fmt(u.isi) + ')' : '')"></div>
-                                            <input type="number" step="any" min="0" inputmode="decimal" placeholder="0"
-                                                   :name="`items[${i}][counts][${u.id}]`" x-model.number="r.counts[u.id]"
-                                                   class="{{ $input }}">
-                                        </div>
-                                    </template>
-                                </div>
+                                <div class="text-xs text-slate-500" x-show="product(r)"
+                                     x-text="product(r) ? 'Stok sistem: ' + fmt(product(r).stok) + ' ' + product(r).satuan_dasar : ''"></div>
                             </div>
-
-                            <template x-if="product(r) && terisi(r)">
-                                <div class="mt-3 rounded-xl px-3 py-2 text-sm"
-                                     :class="melebihi(r) ? 'bg-red-50 text-red-700' : (diff(r) === 0 ? 'bg-slate-100 text-slate-700' : (diff(r) > 0 ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'))">
-                                    <template x-if="mode === 'kurangi'">
-                                        <span>
-                                            Stok sistem <b x-text="fmt(product(r).stok) + ' ' + product(r).satuan_dasar"></b>
-                                            − dikurangi <b x-text="fmt(total(r)) + ' ' + product(r).satuan_dasar"></b>
-                                            → sisa <b x-text="fmt(hasil(r)) + ' ' + product(r).satuan_dasar"></b>
-                                        </span>
-                                    </template>
-                                    <template x-if="mode === 'sisa'">
-                                        <span>
-                                            Stok sistem <b x-text="fmt(product(r).stok) + ' ' + product(r).satuan_dasar"></b>
-                                            → hasil hitung <b x-text="fmt(hasil(r)) + ' ' + product(r).satuan_dasar"></b>
-                                            · <b x-text="diffText(r)"></b>
-                                        </span>
-                                    </template>
-                                    <div x-show="melebihi(r)" class="mt-1 font-medium">
-                                        Melebihi stok sistem, tidak bisa disimpan. Kalau stok sistem memang salah, pakai mode Input sisa stok.
+                            <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                                <template x-for="u in unitsOf(r)" :key="u.id">
+                                    <div>
+                                        <div class="mb-1 text-xs text-slate-600"
+                                             x-text="u.nama + (u.isi > 1 ? ' (isi ' + fmt(u.isi) + ')' : '')"></div>
+                                        <input type="number" step="any" min="0" inputmode="decimal" placeholder="0"
+                                               :name="`items[${i}][counts][${u.id}]`" x-model.number="r.counts[u.id]"
+                                               class="{{ $input }}">
                                     </div>
-                                </div>
-                            </template>
-
-                            <div class="mt-2 text-right">
-                                <button type="button" x-show="rows.length > 1" @click="removeRow(i)"
-                                        class="rounded-lg px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50">Hapus baris</button>
+                                </template>
                             </div>
                         </div>
-                    </template>
 
-                    <button type="button" @click="addRow()"
-                            class="inline-flex items-center gap-2 rounded-xl border border-dashed border-emerald-300 px-4 py-2.5 text-sm font-medium text-emerald-700 hover:bg-emerald-50">
-                        + Tambah produk
-                    </button>
+                        <template x-if="product(r) && terisi(r)">
+                            <div class="mt-4 rounded-xl px-3.5 py-2.5 text-sm"
+                                 :class="melebihi(r) ? 'bg-red-50 text-red-700' : (diff(r) === 0 ? 'bg-slate-100 text-slate-700' : (diff(r) > 0 ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'))">
+                                <template x-if="mode === 'kurangi'">
+                                    <span>
+                                        Stok sistem <b x-text="fmt(product(r).stok) + ' ' + product(r).satuan_dasar"></b>
+                                        − dikurangi <b x-text="fmt(total(r)) + ' ' + product(r).satuan_dasar"></b>
+                                        → sisa <b x-text="fmt(hasil(r)) + ' ' + product(r).satuan_dasar"></b>
+                                    </span>
+                                </template>
+                                <template x-if="mode === 'sisa'">
+                                    <span>
+                                        Stok sistem <b x-text="fmt(product(r).stok) + ' ' + product(r).satuan_dasar"></b>
+                                        → hasil hitung <b x-text="fmt(hasil(r)) + ' ' + product(r).satuan_dasar"></b>
+                                        · <b x-text="diffText(r)"></b>
+                                    </span>
+                                </template>
+                                <div x-show="melebihi(r)" class="mt-1 font-medium">
+                                    Melebihi stok sistem, tidak bisa disimpan. Kalau stok sistem memang salah, pakai mode Input sisa stok.
+                                </div>
+                            </div>
+                        </template>
+                    </section>
+                </template>
 
-                    <div>
-                        <label for="alasan" class="{{ $label }}">Alasan</label>
-                        <input id="alasan" name="alasan" type="text" x-model="alasan" maxlength="200" required class="{{ $input }}">
-                        <div class="mt-2 flex flex-wrap gap-2">
-                            <template x-for="a in alasanCepat" :key="a">
-                                <button type="button" @click="alasan = a"
-                                        class="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-200" x-text="a"></button>
-                            </template>
-                        </div>
+                <button type="button" @click="addRow()"
+                        class="inline-flex items-center gap-2 rounded-xl border border-dashed border-blue-300 bg-white px-4 py-2.5 text-sm font-medium text-blue-800 hover:bg-blue-50">
+                    + Tambah produk
+                </button>
+
+                {{-- Alasan --}}
+                <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+                    <label for="alasan" class="{{ $label }}">Alasan</label>
+                    <input id="alasan" name="alasan" type="text" x-model="alasan" maxlength="200" required class="{{ $input }}">
+                    <div class="mt-2 flex flex-wrap gap-2">
+                        <template x-for="a in alasanCepat" :key="a">
+                            <button type="button" @click="alasan = a"
+                                    :class="alasan === a ? 'bg-blue-800 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'"
+                                    class="rounded-lg px-3 py-1.5 text-xs font-medium transition" x-text="a"></button>
+                        </template>
                     </div>
                 </section>
 
-                <div class="sticky bottom-0 -mx-4 flex items-center justify-end border-t border-slate-200 bg-white/90 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-2xl sm:border">
+                <div class="sticky bottom-0 -mx-4 flex items-center justify-between gap-3 border-t border-slate-200 bg-white/90 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-2xl sm:border">
+                    <span class="text-sm text-slate-500" x-text="rows.length + ' produk'"></span>
                     <button type="submit"
-                            class="rounded-xl bg-emerald-600 px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700"
+                            :class="mode === 'kurangi' ? 'bg-red-600 hover:bg-red-700' : 'bg-blue-800 hover:bg-blue-900'"
+                            class="rounded-xl px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition"
                             x-text="mode === 'kurangi' ? 'Kurangi stok' : 'Simpan koreksi'"></button>
                 </div>
             </form>
@@ -238,7 +252,7 @@
                                     <td class="whitespace-nowrap px-4 py-3 text-slate-500">{{ $m->user?->name ?? '-' }}</td>
                                 </tr>
                             @empty
-                                <tr><td colspan="5" class="px-4 py-8 text-center text-slate-500">Belum ada koreksi stok.</td></tr>
+                                <tr><td colspan="5" class="px-4 py-10 text-center text-slate-500">Belum ada koreksi stok.</td></tr>
                             @endforelse
                         </tbody>
                     </table>
