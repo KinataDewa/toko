@@ -283,6 +283,11 @@ class SaleController extends Controller
             return $sale;
         });
 
+        // pesanan tersimpan yang baru saja dibayar dihapus dari daftar
+        if ($request->filled('held_id')) {
+            DB::table('held_orders')->where('id', (int) $request->input('held_id'))->delete();
+        }
+
         return redirect()
             ->route('sales.receipt', $sale)
             ->with('status', 'Transaksi berhasil disimpan.');

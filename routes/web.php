@@ -8,6 +8,7 @@ use App\Http\Controllers\StockController;
 use App\Http\Controllers\UserController;
 use App\Http\Middleware\EnsureUserIsActive;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\HeldOrderController;
 
 Route::redirect('/', '/login');
 
@@ -28,6 +29,10 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
     Route::get('/struk/{sale}', [SaleController::class, 'receipt'])->name('sales.receipt');
     Route::get('/riwayat', [SaleController::class, 'index'])->name('sales.index');
 
+    Route::get('/pesanan-tersimpan', [HeldOrderController::class, 'index'])->name('held.index');
+    Route::post('/pesanan-tersimpan', [HeldOrderController::class, 'store'])->name('held.store');
+    Route::delete('/pesanan-tersimpan/{held}', [HeldOrderController::class, 'destroy'])->name('held.destroy');
+    
     // Hanya pemilik
     Route::middleware('role:owner')->group(function () {
         Route::get('/produk/tambah', [ProductController::class, 'create'])->name('products.create');

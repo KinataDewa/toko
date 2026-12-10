@@ -3,10 +3,30 @@
 @endphp
 
 <x-app-layout>
+    {{-- Tata letak kasir di laptop: menempel dari bawah bilah atas (4rem) sampai dasar layar, di kanan menu kiri (16rem) --}}
+    <style>
+    .ks-foot > * + * { margin-top: 0.625rem; }
+        @media (min-width: 1024px) {
+            .ks-shell { position: fixed; top: 4rem; left: 16rem; right: 0; bottom: 0; display: flex; overflow: hidden; background: #f8fafc; }
+            .ks-left { flex: 1 1 0%; min-width: 0; overflow-y: auto; padding: 0 1.5rem 1.5rem; }
+            .ks-alert { padding-top: 1rem; }
+            .ks-bar { margin-left: -1.5rem; margin-right: -1.5rem; padding: 1rem 1.5rem 0.75rem; }
+            .ks-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .ks-cart { position: static; display: flex; flex-direction: column; width: 23rem; flex-shrink: 0; border-left: 1px solid #e2e8f0; background: #fff; }
+        }
+        @media (min-width: 1280px) {
+            .ks-cart { width: 26rem; }
+        }
+        @media (min-width: 1800px) {
+            .ks-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        }
+    </style>
+
     <script>
-        function kasir(products, oldItems, oldMetode, oldBayar) {
+        function kasir(products, oldItems, oldMetode, oldBayar, urls) {
             return {
                 products: products,
+                urls: urls,
                 cat: 'semua',
                 q: '',
                 cart: [],
@@ -19,6 +39,13 @@
                 msgType: 'ok',
                 msgTimer: null,
                 m: { open: false, p: null, unitId: null, qty: 1, gro: false, editKey: null },
+
+                // pesanan tersimpan
+                held: [],
+                heldOpen: false,
+                heldBusy: false,
+                heldId: null,
+                hold: { open: false, label: '' },
 
                 init() {
                     (oldItems || []).forEach(o => {
@@ -33,20 +60,10 @@
                         });
                     });
                     this.mergeDup();
-                    this.$nextTick(() => { this.focusSearch(); this.fitCart(); });
-                },
-
-                // tinggi keranjang mengikuti layar (laptop), mulai dari bawah topbar sampai dasar layar
-                fitCart() {
-                    const box = this.$refs.cartbox, wrap = this.$refs.cartwrap;
-                    if (!box || !wrap) { return; }
-                    if (window.innerWidth < 1024) { box.style.height = ''; box.style.top = ''; return; }
-                    const bar = document.querySelector('header');
-                    const pos = bar ? getComputedStyle(bar).position : '';
-                    const stuck = (bar && (pos === 'sticky' || pos === 'fixed')) ? bar.getBoundingClientRect().bottom + 8 : 8;
-                    const top = Math.max(wrap.getBoundingClientRect().top, stuck);
-                    box.style.top = stuck + 'px';
-                    box.style.height = Math.max(420, window.innerHeight - top - 8) + 'px';
+                    // keranjang kosong = tidak lagi terhubung ke pesanan tersimpan mana pun
+                    this.$watch('cart.length', n => { if (n === 0) { this.heldId = null; } });
+                    this.loadHeld();
+                    this.$nextTick(() => this.focusSearch());
                 },
 
                 // ---------- format ----------
@@ -57,7 +74,7 @@
                     this.msg = text;
                     this.msgType = type || 'ok';
                     clearTimeout(this.msgTimer);
-                    this.msgTimer = setTimeout(() => { this.msg = ''; }, 2500);
+                    this.msgTimer = setTimeout(() => { this.msg = ''; }, 3000);
                 },
                 focusSearch() { if (this.$refs.search) { this.$refs.search.focus(); } },
 
@@ -152,6 +169,144 @@
                     this.mergeDup();
                 },
 
+                // ---------- pesanan tersimpan ----------
+                async api(method, url, body) {
+                    const tokenEl = this.$root.querySelector('input[name=_token]');
+                    const res = await fetch(url, {
+                        method: method,
+                        credentials: 'same-origin',
+                        headers: {
+                            'Accept': 'application/json',
+                            'Content-Type': 'application/json',
+                            'X-CSRF-TOKEN': tokenEl ? tokenEl.value : '',
+                        },
+                        body: body ? JSON.stringify(body) : undefined,
+                    });
+                    if (!res.ok) {
+                        let msg = 'Gagal (' + res.status + ')';
+                        try { const j = await res.json(); if (j.message) { msg = j.message; } } catch (e) {}
+                        throw new Error(msg);
+                    }
+                    return res.json();
+                },
+                async loadHeld() {
+                    try { this.held = await this.api('GET', this.urls.list); } catch (e) { /* diam saja */ }
+                },
+                cartPayload() {
+                    return this.cart.map(l => {
+                        const v = this.view(l);
+                        return { product_id: l.product_id, unit_id: l.unit_id, satuan: v.u.nama, jumlah: l.qty, grosir: v.gro ? 1 : 0 };
+                    });
+                },
+                // simpan isi keranjang ke server (dipakai tombol Simpan dan buka-pesanan-lain)
+                async stash(label) {
+                    await this.api('POST', this.urls.list, {
+                        label: label || null,
+                        gro_mode: this.groMode ? 1 : 0,
+                        items: this.cartPayload(),
+                    });
+                    // kalau keranjang ini berasal dari pesanan tersimpan, versi lamanya diganti
+                    if (this.heldId) {
+                        try { await this.api('DELETE', this.urls.list + '/' + this.heldId); } catch (e) {}
+                    }
+                    this.heldId = null;
+                    await this.loadHeld();
+                },
+                openHold() {
+                    if (!this.cart.length) { this.flash('Keranjang masih kosong', 'err'); return; }
+                    this.hold = { open: true, label: '' };
+                    setTimeout(() => { if (this.$refs.holdLabel) { this.$refs.holdLabel.focus(); } }, 60);
+                },
+                async saveHold() {
+                    if (this.heldBusy || !this.cart.length) { return; }
+                    this.heldBusy = true;
+                    try {
+                        await this.stash(this.hold.label.trim());
+                        this.hold.open = false;
+                        this.cart = [];
+                        this.groMode = false;
+                        this.cartOpen = false;
+                        this.bayar = '';
+                        this.flash('Pesanan disimpan. Silakan layani pelanggan berikutnya.');
+                        this.$nextTick(() => this.focusSearch());
+                    } catch (e) {
+                        this.flash(e.message, 'err');
+                    } finally {
+                        this.heldBusy = false;
+                    }
+                },
+                resolveHeld(it) {
+                    const p = this.byId(it.product_id);
+                    if (!p) { return null; }
+                    let u = this.unitOf(p, it.unit_id);
+                    if (!u && it.satuan) { u = p.units.find(x => x.nama === it.satuan) || null; }
+                    return u ? { p: p, u: u } : null;
+                },
+                heldInfo(h) {
+                    let total = 0, n = 0;
+                    (h.items || []).forEach(it => {
+                        const r = this.resolveHeld(it);
+                        if (!r) { return; }
+                        n++;
+                        const gro = !!Number(it.grosir) && r.u.harga_grosir !== null;
+                        total += Math.round(this.priceOf(r.u, it.jumlah, gro) * it.jumlah);
+                    });
+                    return { n: n, total: total };
+                },
+                heldNames(h) {
+                    return (h.items || []).map(it => {
+                        const r = this.resolveHeld(it);
+                        return r ? r.p.nama + ' ×' + this.fmt(it.jumlah) : null;
+                    }).filter(Boolean).join(', ');
+                },
+                async recall(h) {
+                    if (this.heldBusy) { return; }
+                    this.heldBusy = true;
+                    try {
+                        // keranjang yang sedang berjalan disimpan dulu supaya tidak hilang
+                        if (this.cart.length) {
+                            await this.stash('');
+                            this.cart = [];
+                        }
+                        let skip = 0;
+                        const lines = [];
+                        (h.items || []).forEach(it => {
+                            const r = this.resolveHeld(it);
+                            if (!r) { skip++; return; }
+                            lines.push({
+                                key: ++this.seq,
+                                product_id: r.p.id,
+                                unit_id: r.u.id,
+                                qty: Number(it.jumlah),
+                                gro: !!Number(it.grosir) && r.u.harga_grosir !== null,
+                            });
+                        });
+                        this.groMode = !!h.gro_mode;
+                        this.cart = lines;
+                        this.mergeDup();
+                        this.heldId = lines.length ? h.id : null;
+                        this.heldOpen = false;
+                        this.flash(skip
+                            ? 'Pesanan dibuka. ' + skip + ' barang dilewati karena sudah tidak ada.'
+                            : 'Pesanan dibuka. Harga dihitung ulang dengan harga terbaru.', skip ? 'err' : 'ok');
+                        await this.loadHeld();
+                    } catch (e) {
+                        this.flash(e.message, 'err');
+                    } finally {
+                        this.heldBusy = false;
+                    }
+                },
+                async discardHeld(h) {
+                    if (!confirm('Hapus pesanan tersimpan' + (h.label ? ' "' + h.label + '"' : '') + '?')) { return; }
+                    try {
+                        await this.api('DELETE', this.urls.list + '/' + h.id);
+                        if (this.heldId === h.id) { this.heldId = null; }
+                        await this.loadHeld();
+                    } catch (e) {
+                        this.flash(e.message, 'err');
+                    }
+                },
+
                 // ---------- popup ----------
                 get mUnit() { return this.m.p ? this.unitOf(this.m.p, this.m.unitId) : null; },
                 get mGroOk() { return !!this.mUnit && this.mUnit.harga_grosir !== null; },
@@ -177,6 +332,11 @@
                     if (!this.m.open) { return; }
                     this.m.open = false;
                     this.$nextTick(() => this.focusSearch());
+                },
+                closeAll() {
+                    this.closeModal();
+                    this.heldOpen = false;
+                    this.hold.open = false;
                 },
                 selectUnit(u) {
                     this.m.unitId = u.id;
@@ -239,47 +399,60 @@
         }
     </script>
 
-    @if ($errors->any())
-        <div class="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-            <div class="font-semibold">Transaksi belum bisa disimpan:</div>
-            <ul class="mt-1 list-disc space-y-0.5 pl-5">
-                @foreach ($errors->all() as $error)
-                    <li>{{ $error }}</li>
-                @endforeach
-            </ul>
-        </div>
-    @endif
-
-    @if (session('status'))
-        <div class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-            {{ session('status') }}
-        </div>
-    @endif
-
     @if ($products->isEmpty())
+        @if (session('status'))
+            <div class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+                {{ session('status') }}
+            </div>
+        @endif
         <div class="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
             <div class="font-semibold text-slate-900">Belum ada produk yang siap dijual</div>
             <p class="mt-1 text-sm text-slate-500">Tambahkan produk beserta harga jualnya di menu Produk.</p>
         </div>
     @else
         <form method="POST" action="{{ route('sales.store') }}"
-              x-data="kasir({{ Js::from($products) }}, {{ Js::from(old('items')) }}, {{ Js::from(old('metode_bayar')) }}, {{ Js::from(old('bayar')) }})"
-              @keydown.escape.window="closeModal()"
-              @resize.window="fitCart()"
-              @scroll.window.passive="fitCart()"
+              x-data="kasir({{ Js::from($products) }}, {{ Js::from(old('items')) }}, {{ Js::from(old('metode_bayar')) }}, {{ Js::from(old('bayar')) }}, { list: {{ Js::from(route('held.index', [], false)) }} })"
+              @keydown.escape.window="closeAll()"
               class="relative">
             @csrf
+
+            {{-- Terhubung ke pesanan tersimpan (dihapus dari daftar setelah dibayar) --}}
+            <template x-if="heldId">
+                <input type="hidden" name="held_id" :value="heldId">
+            </template>
 
             {{-- Pesan singkat --}}
             <div x-cloak x-show="msg" x-transition.opacity
                  :class="msgType === 'err' ? 'bg-red-600' : 'bg-slate-900'"
-                 class="fixed left-1/2 top-20 z-[70] -translate-x-1/2 rounded-xl px-4 py-2.5 text-sm font-medium text-white shadow-lg"
+                 class="fixed left-1/2 top-20 z-[80] max-w-[90vw] -translate-x-1/2 rounded-xl px-4 py-2.5 text-sm font-medium text-white shadow-lg"
                  x-text="msg"></div>
 
-            <div class="grid gap-5 lg:grid-cols-12">
-                {{-- ===== Kiri: daftar produk ===== --}}
-                <div class="lg:col-span-7 xl:col-span-8">
-                    <div class="sticky top-0 z-20 -mx-4 space-y-3 bg-slate-50/95 px-4 pb-3 pt-1 backdrop-blur sm:mx-0 sm:px-0">
+            {{-- Area kasir: di laptop menempel dari bawah bilah atas sampai dasar layar, tidak ikut menggulir --}}
+            <div class="ks-shell">
+
+                {{-- ===== Kiri: daftar produk (menggulir sendiri) ===== --}}
+                <div class="ks-left">
+                    @if ($errors->any() || session('status'))
+                        <div class="ks-alert space-y-3">
+                            @if ($errors->any())
+                                <div class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+                                    <div class="font-semibold">Transaksi belum bisa disimpan:</div>
+                                    <ul class="mt-1 list-disc space-y-0.5 pl-5">
+                                        @foreach ($errors->all() as $error)
+                                            <li>{{ $error }}</li>
+                                        @endforeach
+                                    </ul>
+                                </div>
+                            @endif
+                            @if (session('status'))
+                                <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+                                    {{ session('status') }}
+                                </div>
+                            @endif
+                        </div>
+                    @endif
+
+                    <div class="ks-bar sticky top-0 z-20 -mx-4 space-y-3 bg-slate-50/95 px-4 pb-3 pt-1 backdrop-blur sm:mx-0 sm:px-0">
                         <div class="relative">
                             <svg class="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path stroke-linecap="round" d="M21 21l-4.3-4.3"/></svg>
                             <input x-ref="search" x-model="q" @keydown.enter.prevent="scan()" type="text" autofocus autocomplete="off"
@@ -291,16 +464,26 @@
                             </button>
                         </div>
 
-                        <div class="inline-flex rounded-xl bg-slate-200/70 p-1 text-sm">
-                            <template x-for="c in [['semua','Semua'],['rokok','Rokok'],['sembako','Sembako']]" :key="c[0]">
-                                <button type="button" @click="cat = c[0]"
-                                        :class="cat === c[0] ? 'bg-blue-800 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'"
-                                        class="rounded-lg px-4 py-1.5 font-medium transition" x-text="c[1]"></button>
-                            </template>
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="inline-flex rounded-xl bg-slate-200/70 p-1 text-sm">
+                                <template x-for="c in [['semua','Semua'],['rokok','Rokok'],['sembako','Sembako']]" :key="c[0]">
+                                    <button type="button" @click="cat = c[0]"
+                                            :class="cat === c[0] ? 'bg-blue-800 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'"
+                                            class="rounded-lg px-4 py-1.5 font-medium transition" x-text="c[1]"></button>
+                                </template>
+                            </div>
+
+                            <button type="button" @click="loadHeld(); heldOpen = true"
+                                    class="inline-flex items-center gap-2 rounded-xl bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-sm ring-1 ring-slate-300 transition hover:bg-slate-50">
+                                <svg class="h-4 w-4 text-blue-800" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 4h14v17l-7-4-7 4V4z"/></svg>
+                                Pesanan tersimpan
+                                <span class="grid h-5 min-w-[1.25rem] place-items-center rounded-full px-1.5 text-xs font-bold"
+                                      :class="held.length ? 'bg-blue-800 text-white' : 'bg-slate-200 text-slate-600'" x-text="held.length"></span>
+                            </button>
                         </div>
                     </div>
 
-                    <div class="grid gap-2 xl:grid-cols-2">
+                    <div class="ks-grid grid gap-2">
                         <template x-for="p in list" :key="p.id">
                             <button type="button" @click="openPick(p)"
                                     class="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-3 text-left shadow-sm transition hover:border-blue-300 hover:bg-blue-50/40 active:bg-blue-50">
@@ -325,28 +508,41 @@
                     </div>
                 </div>
 
-                {{-- ===== Kanan: keranjang ===== --}}
-                <div x-ref="cartwrap"
-                     :class="cartOpen ? 'fixed inset-0 z-50 flex bg-slate-50' : 'hidden lg:flex'"
-                     class="flex-col lg:static lg:col-span-5 xl:col-span-4">
-                    <div x-ref="cartbox"
-                         class="flex h-full w-full flex-col overflow-hidden bg-white lg:sticky lg:h-[calc(100vh-2rem)] lg:rounded-2xl lg:border lg:border-slate-200 lg:shadow-sm">
-                        {{-- Kepala --}}
-                        <div class="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-4 py-2.5">
-                            <div class="flex items-center gap-2">
+                {{-- ===== Kanan: keranjang (panel penuh, menempel di tepi kanan) ===== --}}
+                <div :class="cartOpen ? 'fixed inset-0 z-50 flex bg-white' : 'hidden'"
+                     class="ks-cart flex-col">
+                    <div class="flex min-h-0 w-full flex-1 flex-col bg-white">
+                        {{-- Kepala: judul, saklar grosir, kosongkan --}}
+                        <div class="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
+                            <div class="flex min-w-0 items-center gap-2">
                                 <button type="button" @click="cartOpen = false" class="-ml-1 rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 lg:hidden" aria-label="Kembali">
                                     <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
                                 </button>
-                                <h2 class="text-base font-semibold text-slate-900">Keranjang</h2>
+                                <h2 class="truncate text-lg font-semibold text-slate-900">Keranjang</h2>
                                 <span class="grid h-6 min-w-[1.5rem] place-items-center rounded-full bg-blue-800 px-2 text-xs font-bold text-white" x-text="jumlahBarang"></span>
                             </div>
-                            <button type="button" x-show="cart.length" @click="clearCart()" class="rounded-lg px-2 py-1 text-sm font-medium text-red-600 hover:bg-red-50">Kosongkan</button>
+                            <div class="flex shrink-0 items-center gap-1">
+                                <button type="button" @click="toggleGro()" class="flex items-center gap-1.5 rounded-lg px-2 py-1 hover:bg-slate-50" title="Mode grosir: semua barang memakai harga grosir">
+                                    <span class="text-sm font-medium" :class="groMode ? 'text-blue-800' : 'text-slate-600'">Grosir</span>
+                                    <span :class="groMode ? 'bg-blue-800' : 'bg-slate-300'" class="relative inline-flex h-5 w-9 shrink-0 rounded-full transition">
+                                        <span :class="groMode ? 'translate-x-4' : 'translate-x-0.5'" class="absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition"></span>
+                                    </span>
+                                </button>
+                                <button type="button" x-show="cart.length" @click="clearCart()" class="rounded-lg p-1.5 text-red-600 hover:bg-red-50" title="Kosongkan keranjang" aria-label="Kosongkan keranjang">
+                                    <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>
+                                </button>
+                            </div>
                         </div>
 
-                        {{-- Isi (satu-satunya bagian yang bisa digulir) --}}
-                        <div class="min-h-[4.5rem] flex-1 overflow-y-auto">
-                            <div x-show="cart.length === 0" class="px-6 py-8 text-center">
-                                <div class="mx-auto mb-2 grid h-11 w-11 place-items-center rounded-full bg-slate-100 text-slate-400">
+                        {{-- Penanda: keranjang ini dari pesanan tersimpan --}}
+                        <div x-cloak x-show="heldId" class="shrink-0 border-b border-blue-100 bg-blue-50 px-4 py-1.5 text-xs text-blue-900">
+                            Dari pesanan tersimpan. Akan hilang dari daftar setelah dibayar.
+                        </div>
+
+                        {{-- Isi (satu-satunya bagian keranjang yang bisa digulir) --}}
+                        <div class="min-h-0 flex-1 overflow-y-auto">
+                            <div x-show="cart.length === 0" class="px-6 py-10 text-center">
+                                <div class="mx-auto mb-2 grid h-12 w-12 place-items-center rounded-full bg-slate-100 text-slate-400">
                                     <svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 4h2l2.4 10.2a1 1 0 001 .8h8.7a1 1 0 001-.8L20 7H6"/><circle cx="9" cy="19" r="1.2"/><circle cx="17" cy="19" r="1.2"/></svg>
                                 </div>
                                 <div class="font-medium text-slate-700">Keranjang kosong</div>
@@ -355,55 +551,51 @@
 
                             <ul class="divide-y divide-slate-100">
                                 <template x-for="(l, i) in cart" :key="l.key">
-                                    <li class="px-4 py-3">
+                                    <li class="px-4 py-2.5">
                                         <input type="hidden" :name="`items[${i}][product_id]`" :value="l.product_id">
                                         <input type="hidden" :name="`items[${i}][unit_id]`" :value="l.unit_id">
                                         <input type="hidden" :name="`items[${i}][jumlah]`" :value="l.qty">
                                         <input type="hidden" :name="`items[${i}][grosir]`" :value="view(l).gro ? 1 : 0">
 
-                                        <div class="flex items-start gap-3">
+                                        <div class="flex items-center gap-2">
                                             <button type="button" @click="openEdit(l)" class="min-w-0 flex-1 text-left">
-                                                <span class="block text-sm font-semibold uppercase tracking-tight text-slate-900" x-text="view(l).p.nama"></span>
-                                                <span class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-500">
+                                                <span class="block truncate text-sm font-semibold uppercase tracking-tight text-slate-900" x-text="view(l).p.nama"></span>
+                                                <span class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500">
                                                     <span x-text="cap(view(l).u.nama) + ' · ' + rp(view(l).harga) + ' × ' + fmt(l.qty)"></span>
-                                                    <span x-show="view(l).gro" class="rounded bg-blue-100 px-1.5 py-0.5 text-[11px] font-semibold uppercase text-blue-800">Grosir</span>
+                                                    <span x-show="view(l).gro" class="rounded bg-blue-100 px-1 py-px text-[10px] font-semibold uppercase text-blue-800">Grosir</span>
+                                                    <span x-show="stokKurang(l)" class="font-medium text-amber-700">· stok kurang</span>
                                                 </span>
-                                                <span x-show="stokKurang(l)" class="mt-1 block text-xs font-medium text-amber-700">Stok sistem kurang, tetap bisa dijual.</span>
                                             </button>
-                                            <div class="shrink-0 text-right">
-                                                <div class="text-sm font-bold text-slate-900" x-text="rp(view(l).sub)"></div>
-                                                <button type="button" @click="removeLine(l.key)" class="mt-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-red-600 hover:bg-red-50">Hapus</button>
-                                            </div>
+                                            <div class="shrink-0 text-sm font-bold text-slate-900" x-text="rp(view(l).sub)"></div>
+                                            <button type="button" @click="removeLine(l.key)" class="shrink-0 rounded-md p-1 text-slate-400 hover:bg-red-50 hover:text-red-600" aria-label="Hapus barang">
+                                                <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg>
+                                            </button>
                                         </div>
                                     </li>
                                 </template>
                             </ul>
                         </div>
 
-                        {{-- Bawah: grosir, total, bayar (padat, selalu utuh) --}}
-                        <div class="shrink-0 space-y-2 border-t border-slate-200 bg-slate-50/60 px-4 py-3">
-                            <button type="button" @click="toggleGro()"
-                                    class="flex w-full items-center justify-between rounded-xl bg-white px-3.5 py-2 text-left ring-1 ring-slate-200 transition hover:bg-slate-50">
-                                <span class="text-sm font-semibold text-slate-900">Mode grosir</span>
-                                <span :class="groMode ? 'bg-blue-800' : 'bg-slate-300'" class="relative inline-flex h-6 w-11 shrink-0 rounded-full transition">
-                                    <span :class="groMode ? 'translate-x-5' : 'translate-x-0.5'" class="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition"></span>
-                                </span>
-                            </button>
-
-                            <div class="flex items-center justify-between rounded-xl bg-blue-900 px-4 py-2.5 text-white">
-                                <span class="text-sm text-blue-200">Total</span>
-                                <span class="text-2xl font-bold tracking-tight" x-text="rp(total)"></span>
+                        {{-- Bawah: total, bayar (menempel di dasar panel) --}}
+                        <div class="ks-foot shrink-0 border-t border-slate-200 bg-slate-50/60 px-4 py-3"                             style="padding-bottom: max(0.75rem, env(safe-area-inset-bottom))">
+                            <div class="rounded-xl bg-blue-900 px-4 py-2.5 text-white">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-sm text-blue-200">Total</span>
+                                    <span class="text-2xl font-bold tracking-tight" x-text="rp(total)"></span>
+                                </div>
+                                <div x-cloak x-show="metode === 'tunai' && cart.length && bayar !== ''" class="flex items-center justify-between text-sm">
+                                    <span class="text-blue-200" x-text="kembali >= 0 ? 'Kembalian' : 'Kurang'"></span>
+                                    <span class="font-bold" :class="kembali >= 0 ? 'text-emerald-300' : 'text-red-300'" x-text="rp(Math.abs(kembali))"></span>
+                                </div>
                             </div>
 
-                            <div>
-                                <input type="hidden" name="metode_bayar" :value="metode">
-                                <div class="grid grid-cols-3 gap-2">
-                                    <template x-for="mm in [['tunai','Tunai'],['qris','QRIS'],['transfer','Transfer']]" :key="mm[0]">
-                                        <button type="button" @click="metode = mm[0]"
-                                                :class="metode === mm[0] ? 'bg-blue-800 text-white shadow-sm' : 'bg-white text-slate-700 ring-1 ring-slate-300 hover:bg-slate-100'"
-                                                class="rounded-xl py-2 text-sm font-medium transition" x-text="mm[1]"></button>
-                                    </template>
-                                </div>
+                            <input type="hidden" name="metode_bayar" :value="metode">
+                            <div class="grid grid-cols-3 gap-2">
+                                <template x-for="mm in [['tunai','Tunai'],['qris','QRIS'],['transfer','Transfer']]" :key="mm[0]">
+                                    <button type="button" @click="metode = mm[0]"
+                                            :class="metode === mm[0] ? 'bg-blue-800 text-white shadow-sm' : 'bg-white text-slate-700 ring-1 ring-slate-300 hover:bg-slate-100'"
+                                            class="rounded-xl py-2 text-sm font-medium transition" x-text="mm[1]"></button>
+                                </template>
                             </div>
 
                             <div x-show="metode === 'tunai'" class="space-y-2">
@@ -418,23 +610,26 @@
                                                 class="rounded-lg bg-white py-1.5 text-xs font-medium text-slate-700 ring-1 ring-slate-300 transition hover:bg-slate-100" x-text="Math.round(n / 1000) + 'rb'"></button>
                                     </template>
                                 </div>
-                                <div class="flex items-baseline justify-between px-1 text-sm" x-show="cart.length">
-                                    <span class="text-slate-600" x-text="kembali >= 0 ? 'Kembalian' : 'Kurang'"></span>
-                                    <span class="text-lg font-bold" :class="kembali >= 0 ? 'text-emerald-700' : 'text-red-600'" x-text="rp(Math.abs(kembali))"></span>
-                                </div>
                             </div>
 
-                            <button type="submit" :disabled="!bisaBayar"
-                                    class="w-full rounded-xl bg-emerald-600 px-4 py-3 text-base font-semibold text-white shadow-sm shadow-emerald-600/25 transition hover:bg-emerald-700 active:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500 disabled:shadow-none">
-                                Bayar &amp; cetak struk
-                            </button>
+                            <div class="flex gap-2">
+                                <button type="button" @click="openHold()" :disabled="!cart.length"
+                                        class="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-white px-4 py-3 text-sm font-semibold text-blue-800 ring-1 ring-blue-300 transition hover:bg-blue-50 disabled:cursor-not-allowed disabled:text-slate-400 disabled:ring-slate-200 disabled:hover:bg-white">
+                                    <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 4h14v17l-7-4-7 4V4z"/></svg>
+                                    Simpan
+                                </button>
+                                <button type="submit" :disabled="!bisaBayar"
+                                        class="min-w-0 flex-1 rounded-xl bg-emerald-600 px-4 py-3 text-base font-semibold text-white shadow-sm shadow-emerald-600/25 transition hover:bg-emerald-700 active:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500 disabled:shadow-none">
+                                    Bayar
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>
             </div>
 
             {{-- Bar keranjang di HP --}}
-            <div x-cloak x-show="cart.length > 0 && !cartOpen && !m.open"
+            <div x-cloak x-show="cart.length > 0 && !cartOpen && !m.open && !heldOpen"
                  class="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-4 pt-3 backdrop-blur lg:hidden"
                  style="padding-bottom: calc(0.75rem + env(safe-area-inset-bottom))">
                 <button type="button" @click="cartOpen = true"
@@ -541,6 +736,84 @@
                             </div>
                         </div>
                     </template>
+                </div>
+            </div>
+
+            {{-- ===== Popup beri nama pesanan yang disimpan ===== --}}
+            <div x-cloak x-show="hold.open" x-transition.opacity
+                 class="fixed inset-0 z-[60] flex items-end justify-center bg-slate-900/50 sm:items-center sm:p-4"
+                 @click.self="hold.open = false">
+                <div class="w-full overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:max-w-sm sm:rounded-3xl" @click.stop>
+                    <div class="space-y-4 px-5 py-5">
+                        <div>
+                            <div class="text-base font-bold text-slate-900">Simpan pesanan ini?</div>
+                            <p class="mt-1 text-sm text-slate-500">
+                                <span x-text="jumlahBarang"></span> barang · <span class="font-semibold text-slate-700" x-text="rp(total)"></span>.
+                                Stok belum berkurang sampai pesanan dibayar.
+                            </p>
+                        </div>
+                        <div>
+                            <label class="mb-1.5 block text-sm font-medium text-slate-700" for="holdLabel">Nama pesanan <span class="font-normal text-slate-400">(boleh kosong)</span></label>
+                            <input id="holdLabel" x-ref="holdLabel" x-model="hold.label" maxlength="60" type="text"
+                                   @keydown.enter.prevent="saveHold()"
+                                   placeholder="mis. Bu Siti, motor merah"
+                                   class="{{ $input }}">
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button type="button" @click="hold.open = false"
+                                    class="rounded-xl px-4 py-3 text-sm font-medium text-slate-600 ring-1 ring-slate-300 transition hover:bg-slate-50">Batal</button>
+                            <button type="button" @click="saveHold()" :disabled="heldBusy"
+                                    class="rounded-xl bg-blue-800 px-4 py-3 text-sm font-semibold text-white transition hover:bg-blue-900 disabled:opacity-60">Simpan</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {{-- ===== Daftar pesanan tersimpan ===== --}}
+            <div x-cloak x-show="heldOpen" x-transition.opacity
+                 class="fixed inset-0 z-[60] flex items-end justify-center bg-slate-900/50 sm:items-center sm:p-4"
+                 @click.self="heldOpen = false">
+                <div class="flex max-h-[85vh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:max-w-lg sm:rounded-3xl" @click.stop>
+                    <div class="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+                        <div>
+                            <div class="text-base font-bold text-slate-900">Pesanan tersimpan</div>
+                            <div class="text-xs text-slate-500">Pilih <b>Buka</b> untuk melanjutkan ke keranjang.</div>
+                        </div>
+                        <button type="button" @click="heldOpen = false" class="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" aria-label="Tutup">
+                            <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg>
+                        </button>
+                    </div>
+
+                    <div class="min-h-0 flex-1 overflow-y-auto">
+                        <div x-show="held.length === 0" class="px-6 py-12 text-center">
+                            <div class="font-medium text-slate-700">Belum ada pesanan tersimpan</div>
+                            <div class="mt-1 text-sm text-slate-500">Tekan <b>Simpan</b> di keranjang kalau pelanggan lain perlu didahulukan.</div>
+                        </div>
+
+                        <ul class="divide-y divide-slate-100">
+                            <template x-for="h in held" :key="h.id">
+                                <li class="space-y-2 px-5 py-4">
+                                    <div class="flex items-start justify-between gap-3">
+                                        <div class="min-w-0">
+                                            <div class="truncate font-semibold text-slate-900" x-text="h.label || 'Pesanan tanpa nama'"></div>
+                                            <div class="text-xs text-slate-500" x-text="h.waktu + (h.oleh ? ' · ' + h.oleh : '')"></div>
+                                        </div>
+                                        <div class="shrink-0 text-right">
+                                            <div class="font-bold text-slate-900" x-text="rp(heldInfo(h).total)"></div>
+                                            <div class="text-xs text-slate-500" x-text="heldInfo(h).n + ' barang'"></div>
+                                        </div>
+                                    </div>
+                                    <p class="line-clamp-2 text-sm text-slate-500" x-text="heldNames(h)"></p>
+                                    <div class="flex items-center justify-end gap-2">
+                                        <button type="button" @click="discardHeld(h)"
+                                                class="rounded-lg px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-50">Hapus</button>
+                                        <button type="button" @click="recall(h)" :disabled="heldBusy"
+                                                class="rounded-lg bg-blue-800 px-4 py-1.5 text-sm font-semibold text-white transition hover:bg-blue-900 disabled:opacity-60">Buka</button>
+                                    </div>
+                                </li>
+                            </template>
+                        </ul>
+                    </div>
                 </div>
             </div>
         </form>
