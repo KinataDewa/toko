@@ -59,6 +59,25 @@ class ReportController extends Controller
             ->get()
             ->keyBy('metode_bayar');
 
+        // ---- kasbon ----
+        // piutang yang masih beredar saat ini (semua pelanggan)
+        $piutangBeredar = (float) Sale::where('status', 'selesai')->sum('piutang');
+        // kasbon baru pada periode = total transaksi kasbon dikurangi uang muka
+        $kasbonBaru = (float) $sales()
+            ->where('metode_bayar', 'kasbon')
+            ->selectRaw('COALESCE(SUM(total - bayar), 0) as v')
+            ->value('v');
+        // cicilan kasbon yang diterima pada periode
+        $cicilanDiterima = (float) DB::table('debt_payments')
+            ->where('status', 'selesai')
+            ->whereDate('created_at', '>=', $dari)
+            ->whereDate('created_at', '<=', $sampai)
+            ->sum('jumlah');
+        // uang yang benar-benar masuk: penjualan lunas + uang muka kasbon + cicilan
+        $uangMasuk = (float) $sales()
+            ->selectRaw("COALESCE(SUM(CASE WHEN metode_bayar = 'kasbon' THEN bayar ELSE total END), 0) as v")
+            ->value('v') + $cicilanDiterima;
+
         $perKategori = $items()
             ->join('products', 'products.id', '=', 'sale_items.product_id')
             ->selectRaw("products.kategori as kategori, SUM(sale_items.subtotal) as omzet, $labaExpr as laba")
@@ -115,7 +134,8 @@ class ReportController extends Controller
 
         return view('reports.index', compact(
             'dari', 'sampai', 'urut', 'omzet', 'jumlah', 'batal', 'laba', 'tanpaModal',
-            'perMetode', 'perKategori', 'harian', 'maxOmzet', 'terlaris', 'menipis', 'nilaiStok'
+            'perMetode', 'perKategori', 'harian', 'maxOmzet', 'terlaris', 'menipis', 'nilaiStok',
+            'piutangBeredar', 'kasbonBaru', 'cicilanDiterima', 'uangMasuk'
         ));
     }
 }

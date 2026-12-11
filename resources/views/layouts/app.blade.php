@@ -34,6 +34,8 @@
              'icon' => 'M20 7l-8-4-8 4v10l8 4 8-4zM4 7l8 4 8-4M12 11v10'],
             ['label' => 'Riwayat', 'route' => 'sales.index', 'match' => ['sales.index', 'sales.cancel'], 'roles' => ['owner', 'kasir'],
              'icon' => 'M12 8v4l3 2M21 12a9 9 0 11-18 0 9 9 0 0118 0z'],
+            ['label' => 'Pelanggan', 'route' => 'customers.index', 'match' => ['customers.*'], 'roles' => ['owner', 'kasir'],
+             'icon' => 'M17 20h5v-2a3 3 0 00-5.36-1.86M17 20H7m10 0v-2c0-.66-.13-1.28-.36-1.86M7 20H2v-2a3 3 0 015.36-1.86M7 20v-2c0-.66.13-1.28.36-1.86m0 0a5 5 0 019.28 0M15 7a3 3 0 11-6 0 3 3 0 016 0z'],
         ],
         'Kelola' => [
             ['label' => 'Stok Masuk', 'route' => 'stock.index', 'match' => ['stock.index', 'stock.store'], 'roles' => ['owner'],

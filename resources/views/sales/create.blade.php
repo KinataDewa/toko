@@ -3,32 +3,46 @@
 @endphp
 
 <x-app-layout>
-    {{-- Tata letak kasir di laptop: menempel dari bawah bilah atas (4rem) sampai dasar layar, di kanan menu kiri (16rem) --}}
+    {{-- Tata letak kasir di tablet dan laptop: menempel dari bawah bilah atas (4rem) sampai dasar layar, di kanan menu kiri --}}
     <style>
-            .ks-foot > * + * { margin-top: 0.625rem; }
+        .ks-foot > * + * { margin-top: 0.625rem; }
         .ks-left, .ks-cart .overflow-y-auto { scrollbar-width: none; -ms-overflow-style: none; }
         .ks-left::-webkit-scrollbar, .ks-cart .overflow-y-auto::-webkit-scrollbar { display: none; }
-        @media (min-width: 1024px) {
-            .ks-shell { position: fixed; top: 4rem; left: 16rem; right: 0; bottom: 0; display: flex; overflow: hidden; background: #f8fafc; }
-            .ks-left { flex: 1 1 0%; min-width: 0; overflow-y: auto; padding: 0 1.5rem 1.5rem; }
+        .ks-grid { grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); }
+
+        @media (min-width: 768px) {
+            .ks-mobile-only { display: none !important; }
+            .ks-shell { position: fixed; top: 4rem; left: var(--side-w, 0px); right: 0; bottom: 0; display: flex; overflow: hidden; background: #f8fafc; transition: left .2s ease; }
+            .ks-left { flex: 1 1 0%; min-width: 0; overflow-y: auto; padding: 0 1.25rem 1.25rem; }
             .ks-alert { padding-top: 1rem; }
-            .ks-bar { margin-left: -1.5rem; margin-right: -1.5rem; padding: 1rem 1.5rem 0.75rem; }
-            .ks-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-            .ks-cart { position: static; display: flex; flex-direction: column; width: 23rem; flex-shrink: 0; border-left: 1px solid #e2e8f0; background: #fff; }
+            .ks-bar { margin-left: -1.25rem; margin-right: -1.25rem; padding: 1rem 1.25rem 0.75rem; }
+            .ks-cart { position: static; display: flex; flex-direction: column; width: 21rem; flex-shrink: 0; border-left: 1px solid #e2e8f0; background: #fff; }
+        }
+        @media (min-width: 1024px) {
+            .ks-shell { --side-w: 16rem; }
         }
         @media (min-width: 1280px) {
+            .ks-left { padding: 0 1.5rem 1.5rem; }
+            .ks-bar { margin-left: -1.5rem; margin-right: -1.5rem; padding: 1rem 1.5rem 0.75rem; }
+            .ks-cart { width: 24rem; }
+        }
+        @media (min-width: 1600px) {
             .ks-cart { width: 26rem; }
         }
-        @media (min-width: 1800px) {
-            .ks-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+        /* layar sentuh: tombol di keranjang lebih besar, tulisan kolom angka tidak memicu zoom */
+        @media (pointer: coarse) and (min-width: 768px) and (min-height: 760px) {
+            .ks-foot button, .ks-foot input { min-height: 2.75rem; }
+            .ks-foot input { font-size: 1rem; }
         }
     </style>
 
     <script>
-        function kasir(products, oldItems, oldMetode, oldBayar, urls) {
+        function kasir(products, oldItems, oldMetode, oldBayar, urls, customers, oldCust) {
             return {
                 products: products,
                 urls: urls,
+                customers: customers || [],
                 cat: 'semua',
                 q: '',
                 cart: [],
@@ -49,6 +63,12 @@
                 heldId: null,
                 hold: { open: false, label: '' },
 
+                // kasbon
+                cust: null,
+                custOpen: false,
+                custQ: '',
+                custTelp: '',
+
                 init() {
                     (oldItems || []).forEach(o => {
                         const p = this.byId(o.product_id);
@@ -62,6 +82,15 @@
                         });
                     });
                     this.mergeDup();
+
+                    // pulihkan pelanggan kasbon kalau halaman kembali karena ada kesalahan isian
+                    if (oldCust && oldCust.customer_id) {
+                        const c = this.customers.find(x => String(x.id) === String(oldCust.customer_id));
+                        if (c) { this.cust = Object.assign({}, c, { baru: false }); }
+                    } else if (oldCust && oldCust.customer_nama) {
+                        this.cust = { id: null, nama: oldCust.customer_nama, telepon: oldCust.customer_telp || '', limit: null, utang: 0, baru: true };
+                    }
+
                     // keranjang kosong = tidak lagi terhubung ke pesanan tersimpan mana pun
                     this.$watch('cart.length', n => { if (n === 0) { this.heldId = null; } });
                     this.loadHeld();
@@ -171,6 +200,43 @@
                     this.mergeDup();
                 },
 
+                // ---------- kasbon ----------
+                get custMatches() {
+                    const s = this.custQ.trim().toLowerCase();
+                    const list = s
+                        ? this.customers.filter(c => c.nama.toLowerCase().includes(s) || (c.telepon && String(c.telepon).includes(s)))
+                        : this.customers;
+                    return list.slice(0, 30);
+                },
+                get custExact() {
+                    const s = this.custQ.trim().toLowerCase();
+                    return !!s && this.customers.some(c => c.nama.toLowerCase() === s);
+                },
+                openCust() {
+                    this.custOpen = true;
+                    this.custQ = '';
+                    this.custTelp = '';
+                    setTimeout(() => { if (this.$refs.custSearch) { this.$refs.custSearch.focus(); } }, 60);
+                },
+                pickCust(c) {
+                    this.cust = Object.assign({}, c, { baru: false });
+                    this.custOpen = false;
+                },
+                newCust() {
+                    const nama = this.custQ.trim();
+                    if (!nama) { return; }
+                    this.cust = { id: null, nama: nama, telepon: this.custTelp.trim(), limit: null, utang: 0, baru: true };
+                    this.custOpen = false;
+                },
+                // sisa yang jadi utang pada transaksi ini
+                get sisaUtang() { return Math.max(0, this.total - this.bayarNum); },
+                get lewatLimit() {
+                    return !!this.cust && this.cust.limit !== null && (this.cust.utang + this.sisaUtang) > this.cust.limit + 0.0001;
+                },
+                get mukaTerlaluBesar() {
+                    return this.metode === 'kasbon' && this.cart.length > 0 && this.bayarNum >= this.total - 0.0001;
+                },
+
                 // ---------- pesanan tersimpan ----------
                 async api(method, url, body) {
                     const tokenEl = this.$root.querySelector('input[name=_token]');
@@ -229,6 +295,7 @@
                         this.groMode = false;
                         this.cartOpen = false;
                         this.bayar = '';
+                        this.cust = null;
                         this.flash('Pesanan disimpan. Silakan layani pelanggan berikutnya.');
                         this.$nextTick(() => this.focusSearch());
                     } catch (e) {
@@ -339,6 +406,7 @@
                     this.closeModal();
                     this.heldOpen = false;
                     this.hold.open = false;
+                    this.custOpen = false;
                 },
                 selectUnit(u) {
                     this.m.unitId = u.id;
@@ -394,6 +462,7 @@
                 get bisaBayar() {
                     if (!this.cart.length) { return false; }
                     if (this.metode === 'tunai') { return this.bayarNum + 0.0001 >= this.total; }
+                    if (this.metode === 'kasbon') { return !!this.cust && this.bayarNum < this.total - 0.0001; }
                     return true;
                 },
                 quick(n) { this.bayar = n; },
@@ -413,7 +482,7 @@
         </div>
     @else
         <form method="POST" action="{{ route('sales.store') }}"
-              x-data="kasir({{ Js::from($products) }}, {{ Js::from(old('items')) }}, {{ Js::from(old('metode_bayar')) }}, {{ Js::from(old('bayar')) }}, { list: {{ Js::from(route('held.index', [], false)) }} })"
+              x-data="kasir({{ Js::from($products) }}, {{ Js::from(old('items')) }}, {{ Js::from(old('metode_bayar')) }}, {{ Js::from(old('bayar')) }}, { list: {{ Js::from(route('held.index', [], false)) }} }, {{ Js::from($customers) }}, {{ Js::from(['customer_id' => old('customer_id'), 'customer_nama' => old('customer_nama'), 'customer_telp' => old('customer_telp')]) }})"
               @keydown.escape.window="closeAll()"
               class="relative">
             @csrf
@@ -423,13 +492,24 @@
                 <input type="hidden" name="held_id" :value="heldId">
             </template>
 
+            {{-- Pelanggan kasbon: pelanggan lama (id) atau pelanggan baru (nama, otomatis masuk daftar) --}}
+            <template x-if="metode === 'kasbon' && cust && cust.id">
+                <input type="hidden" name="customer_id" :value="cust.id">
+            </template>
+            <template x-if="metode === 'kasbon' && cust && !cust.id">
+                <div>
+                    <input type="hidden" name="customer_nama" :value="cust.nama">
+                    <input type="hidden" name="customer_telp" :value="cust.telepon">
+                </div>
+            </template>
+
             {{-- Pesan singkat --}}
             <div x-cloak x-show="msg" x-transition.opacity
                  :class="msgType === 'err' ? 'bg-red-600' : 'bg-slate-900'"
                  class="fixed left-1/2 top-20 z-[80] max-w-[90vw] -translate-x-1/2 rounded-xl px-4 py-2.5 text-sm font-medium text-white shadow-lg"
                  x-text="msg"></div>
 
-            {{-- Area kasir: di laptop menempel dari bawah bilah atas sampai dasar layar, tidak ikut menggulir --}}
+            {{-- Area kasir: di tablet dan laptop menempel dari bawah bilah atas sampai dasar layar, tidak ikut menggulir --}}
             <div class="ks-shell">
 
                 {{-- ===== Kiri: daftar produk (menggulir sendiri) ===== --}}
@@ -517,7 +597,7 @@
                         {{-- Kepala: judul, saklar grosir, kosongkan --}}
                         <div class="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
                             <div class="flex min-w-0 items-center gap-2">
-                                <button type="button" @click="cartOpen = false" class="-ml-1 rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 lg:hidden" aria-label="Kembali">
+                                <button type="button" @click="cartOpen = false" class="ks-mobile-only -ml-1 rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" aria-label="Kembali">
                                     <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
                                 </button>
                                 <h2 class="truncate text-lg font-semibold text-slate-900">Keranjang</h2>
@@ -527,8 +607,9 @@
                                 <button type="button" @click="toggleGro()" class="flex items-center gap-1.5 rounded-lg px-2 py-1 hover:bg-slate-50" title="Mode grosir: semua barang memakai harga grosir">
                                     <span class="text-sm font-medium" :class="groMode ? 'text-blue-800' : 'text-slate-600'">Grosir</span>
                                     <span :class="groMode ? 'bg-blue-800' : 'bg-slate-300'" class="relative inline-flex h-5 w-9 shrink-0 rounded-full transition">
-                                        <span :class="groMode ? 'translate-x-4' : 'translate-x-0.5'" class="absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition"></span>
-                                    </span>
+                                        <span class="absolute top-0.5 h-4 w-4 rounded-full bg-white shadow"
+                                            :style="'left:' + (groMode ? '1.125rem' : '0.125rem') + '; transition: left .15s ease'"></span>
+                                    </span>  
                                 </button>
                                 <button type="button" x-show="cart.length" @click="clearCart()" class="rounded-lg p-1.5 text-red-600 hover:bg-red-50" title="Kosongkan keranjang" aria-label="Kosongkan keranjang">
                                     <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>
@@ -579,7 +660,8 @@
                         </div>
 
                         {{-- Bawah: total, bayar (menempel di dasar panel) --}}
-                        <div class="ks-foot shrink-0 border-t border-slate-200 bg-slate-50/60 px-4 py-3"                             style="padding-bottom: max(0.75rem, env(safe-area-inset-bottom))">
+                        <div class="ks-foot shrink-0 border-t border-slate-200 bg-slate-50/60 px-4 py-3"
+                             style="padding-bottom: max(0.75rem, env(safe-area-inset-bottom))">
                             <div class="rounded-xl bg-blue-900 px-4 py-2.5 text-white">
                                 <div class="flex items-center justify-between">
                                     <span class="text-sm text-blue-200">Total</span>
@@ -589,17 +671,23 @@
                                     <span class="text-blue-200" x-text="kembali >= 0 ? 'Kembalian' : 'Kurang'"></span>
                                     <span class="font-bold" :class="kembali >= 0 ? 'text-emerald-300' : 'text-red-300'" x-text="rp(Math.abs(kembali))"></span>
                                 </div>
+                                <div x-cloak x-show="metode === 'kasbon' && cart.length" class="flex items-center justify-between text-sm">
+                                    <span class="text-blue-200">Jadi utang</span>
+                                    <span class="font-bold text-amber-300" x-text="rp(sisaUtang)"></span>
+                                </div>
                             </div>
 
                             <input type="hidden" name="metode_bayar" :value="metode">
-                            <div class="grid grid-cols-3 gap-2">
-                                <template x-for="mm in [['tunai','Tunai'],['qris','QRIS'],['transfer','Transfer']]" :key="mm[0]">
+                            <div class="grid grid-cols-4 gap-1.5">
+                                <template x-for="mm in [['tunai','Tunai'],['qris','QRIS'],['transfer','Transfer'],['kasbon','Kasbon']]" :key="mm[0]">
                                     <button type="button" @click="metode = mm[0]"
-                                            :class="metode === mm[0] ? 'bg-blue-800 text-white shadow-sm' : 'bg-white text-slate-700 ring-1 ring-slate-300 hover:bg-slate-100'"
-                                            class="rounded-xl py-2 text-sm font-medium transition" x-text="mm[1]"></button>
+                                            :class="metode === mm[0] ? (mm[0] === 'kasbon' ? 'text-white shadow-sm' : 'bg-blue-800 text-white shadow-sm') : 'bg-white text-slate-700 ring-1 ring-slate-300 hover:bg-slate-100'"
+                                            :style="metode === 'kasbon' && mm[0] === 'kasbon' ? 'background-color:#f59e0b' : ''"
+                                            class="rounded-xl px-0.5 py-2 text-[13px] font-medium transition" x-text="mm[1]"></button>
                                 </template>
                             </div>
 
+                            {{-- Tunai --}}
                             <div x-show="metode === 'tunai'" class="space-y-2">
                                 <input id="bayar" type="number" min="0" step="any" inputmode="decimal" x-model="bayar" placeholder="Uang diterima (Rp)"
                                        :name="metode === 'tunai' ? 'bayar' : null"
@@ -614,6 +702,26 @@
                                 </div>
                             </div>
 
+                            {{-- Kasbon --}}
+                            <div x-cloak x-show="metode === 'kasbon'" class="space-y-2">
+                                <button type="button" @click="openCust()"
+                                        class="flex w-full items-center justify-between gap-2 rounded-xl border bg-white px-3.5 py-2 text-left text-sm shadow-sm transition hover:bg-slate-50"
+                                        :class="cust ? 'border-amber-300' : 'border-dashed border-slate-300'">
+                                    <span class="min-w-0">
+                                        <span class="block truncate font-semibold" :class="cust ? 'text-slate-900' : 'text-slate-500'" x-text="cust ? cust.nama : 'Pilih pelanggan'"></span>
+                                        <span x-show="cust" class="block text-xs text-slate-500"
+                                              x-text="cust ? (cust.baru ? 'Pelanggan baru, otomatis masuk daftar' : 'Utang sekarang ' + rp(cust.utang)) : ''"></span>
+                                    </span>
+                                    <span class="shrink-0 text-xs font-medium text-blue-800" x-text="cust ? 'Ganti' : 'Pilih'"></span>
+                                </button>
+                                <input id="muka" type="number" min="0" step="any" inputmode="decimal" x-model="bayar" placeholder="Uang muka (boleh kosong)"
+                                       :name="metode === 'kasbon' ? 'bayar' : null"
+                                       class="block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm shadow-sm placeholder:text-slate-400 focus:border-amber-500 focus:outline-none focus:ring-4 focus:ring-amber-500/15">
+                                <p x-show="mukaTerlaluBesar" class="text-xs font-medium text-red-600">Uang muka harus kurang dari total. Kalau lunas, pilih Tunai, QRIS, atau Transfer.</p>
+                                <p x-show="lewatLimit" class="text-xs font-medium text-red-600"
+                                   x-text="cust ? 'Melewati limit ' + rp(cust.limit) + '. Utang jadi ' + rp(cust.utang + sisaUtang) + '.' : ''"></p>
+                            </div>
+
                             <div class="flex gap-2">
                                 <button type="button" @click="openHold()" :disabled="!cart.length"
                                         class="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-white px-4 py-3 text-sm font-semibold text-blue-800 ring-1 ring-blue-300 transition hover:bg-blue-50 disabled:cursor-not-allowed disabled:text-slate-400 disabled:ring-slate-200 disabled:hover:bg-white">
@@ -621,7 +729,8 @@
                                     Simpan
                                 </button>
                                 <button type="submit" :disabled="!bisaBayar"
-                                        class="min-w-0 flex-1 rounded-xl bg-emerald-600 px-4 py-3 text-base font-semibold text-white shadow-sm shadow-emerald-600/25 transition hover:bg-emerald-700 active:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500 disabled:shadow-none">
+                                        class="min-w-0 flex-1 rounded-xl bg-emerald-600 px-4 py-3 text-base font-semibold text-white shadow-sm shadow-emerald-600/25 transition hover:bg-emerald-700 active:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500 disabled:shadow-none"
+                                        x-text="metode === 'kasbon' ? 'Catat kasbon' : 'Bayar'">
                                     Bayar
                                 </button>
                             </div>
@@ -631,8 +740,8 @@
             </div>
 
             {{-- Bar keranjang di HP --}}
-            <div x-cloak x-show="cart.length > 0 && !cartOpen && !m.open && !heldOpen"
-                 class="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-4 pt-3 backdrop-blur lg:hidden"
+            <div x-cloak x-show="cart.length > 0 && !cartOpen && !m.open && !heldOpen && !custOpen"
+                 class="ks-mobile-only fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-4 pt-3 backdrop-blur"
                  style="padding-bottom: calc(0.75rem + env(safe-area-inset-bottom))">
                 <button type="button" @click="cartOpen = true"
                         class="flex w-full items-center justify-between rounded-2xl bg-blue-800 px-4 py-3.5 text-white shadow-lg shadow-blue-900/25 active:bg-blue-900">
@@ -738,6 +847,55 @@
                             </div>
                         </div>
                     </template>
+                </div>
+            </div>
+
+            {{-- ===== Popup pilih pelanggan (kasbon) ===== --}}
+            <div x-cloak x-show="custOpen" x-transition.opacity
+                 class="fixed inset-0 z-[60] flex items-end justify-center bg-slate-900/50 sm:items-center sm:p-4"
+                 @click.self="custOpen = false">
+                <div class="flex max-h-[85vh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:max-w-md sm:rounded-3xl" @click.stop>
+                    <div class="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+                        <div>
+                            <div class="text-base font-bold text-slate-900">Pilih pelanggan</div>
+                            <div class="text-xs text-slate-500">Belum ada? Ketik namanya, lalu tambahkan sebagai pelanggan baru.</div>
+                        </div>
+                        <button type="button" @click="custOpen = false" class="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" aria-label="Tutup">
+                            <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg>
+                        </button>
+                    </div>
+
+                    <div class="px-5 pt-4">
+                        <input x-ref="custSearch" x-model="custQ" type="text" autocomplete="off" placeholder="Cari nama atau nomor HP"
+                               @keydown.enter.prevent="custMatches.length === 1 ? pickCust(custMatches[0]) : null"
+                               class="{{ $input }}">
+                    </div>
+
+                    <div class="min-h-0 flex-1 overflow-y-auto px-3 py-2">
+                        <div x-show="custMatches.length === 0" class="px-3 py-6 text-center text-sm text-slate-500">
+                            Tidak ada pelanggan yang cocok.
+                        </div>
+                        <template x-for="c in custMatches" :key="c.id">
+                            <button type="button" @click="pickCust(c)"
+                                    class="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-3 text-left transition hover:bg-slate-50 active:bg-slate-100">
+                                <span class="min-w-0">
+                                    <span class="block truncate font-semibold text-slate-900" x-text="c.nama"></span>
+                                    <span class="block text-xs text-slate-500" x-text="c.telepon || 'Tanpa nomor HP'"></span>
+                                </span>
+                                <span class="shrink-0 text-right">
+                                    <span x-show="c.utang > 0" class="block text-sm font-bold text-amber-600" x-text="rp(c.utang)"></span>
+                                    <span x-show="c.utang > 0" class="block text-[11px] text-slate-500">sisa utang</span>
+                                    <span x-show="c.utang <= 0" class="text-xs font-medium text-emerald-700">Lunas</span>
+                                </span>
+                            </button>
+                        </template>
+                    </div>
+                                        <div x-show="custQ.trim() && !custExact" class="space-y-2 border-t border-slate-100 bg-slate-50/60 px-5 py-4">
+                        <div class="text-sm text-slate-600">Tambahkan <b class="text-slate-900" x-text="custQ.trim()"></b> sebagai pelanggan baru</div>
+                        <input x-model="custTelp" type="text" inputmode="tel" maxlength="30" placeholder="Nomor HP (boleh kosong)" class="{{ $input }}">
+                        <button type="button" @click="newCust()"
+                                class="w-full rounded-xl bg-blue-800 px-4 py-3 text-sm font-semibold text-white transition hover:bg-blue-900">Tambah dan pilih</button>
+                    </div>
                 </div>
             </div>
 

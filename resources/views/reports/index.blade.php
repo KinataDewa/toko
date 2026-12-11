@@ -1,7 +1,7 @@
 @php
     $rp = fn ($n) => 'Rp' . number_format((float) $n, 0, ',', '.');
     $fmt = fn ($n) => rtrim(rtrim(number_format((float) $n, 3, ',', '.'), '0'), ',');
-    $metodeLabel = ['tunai' => 'Tunai', 'qris' => 'QRIS', 'transfer' => 'Transfer'];
+    $metodeLabel = ['tunai' => 'Tunai', 'qris' => 'QRIS', 'transfer' => 'Transfer', 'kasbon' => 'Kasbon'];
     $input = 'block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm shadow-sm focus:border-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-700/15';
     $chip = 'rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-blue-50 hover:text-blue-800';
 
@@ -83,6 +83,37 @@
         </div>
     </div>
 
+    {{-- Kasbon dan uang masuk --}}
+    <section class="mb-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-base font-semibold text-slate-900">Kasbon dan uang masuk</h2>
+            <a href="{{ route('customers.index', ['filter' => 'utang']) }}" class="text-sm font-medium text-blue-800 hover:underline">Lihat pelanggan berutang</a>
+        </div>
+        <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            <div class="rounded-xl bg-slate-50 px-4 py-3">
+                <div class="text-xs font-medium text-slate-500">Uang masuk periode ini</div>
+                <div class="mt-1 text-lg font-bold text-emerald-700">{{ $rp($uangMasuk) }}</div>
+                <div class="mt-0.5 text-xs text-slate-500">Penjualan lunas, uang muka, dan cicilan</div>
+            </div>
+            <div class="rounded-xl bg-slate-50 px-4 py-3">
+                <div class="text-xs font-medium text-slate-500">Kasbon baru periode ini</div>
+                <div class="mt-1 text-lg font-bold text-amber-600">{{ $rp($kasbonBaru) }}</div>
+                <div class="mt-0.5 text-xs text-slate-500">Belanja dikurangi uang muka</div>
+            </div>
+            <div class="rounded-xl bg-slate-50 px-4 py-3">
+                <div class="text-xs font-medium text-slate-500">Cicilan kasbon diterima</div>
+                <div class="mt-1 text-lg font-bold text-emerald-700">{{ $rp($cicilanDiterima) }}</div>
+                <div class="mt-0.5 text-xs text-slate-500">Pembayaran utang pada periode ini</div>
+            </div>
+            <div class="rounded-xl bg-amber-50 px-4 py-3 ring-1 ring-amber-200">
+                <div class="text-xs font-medium text-amber-800">Piutang beredar (saat ini)</div>
+                <div class="mt-1 text-lg font-bold text-amber-700">{{ $rp($piutangBeredar) }}</div>
+                <div class="mt-0.5 text-xs text-amber-800/80">Utang pelanggan yang belum dibayar</div>
+            </div>
+        </div>
+        <p class="mt-3 text-xs text-slate-500">Omzet dan laba dihitung saat barang keluar, termasuk yang dikasbonkan. Uang masuk menunjukkan uang yang benar-benar diterima.</p>
+    </section>
+
     {{-- Grafik per hari --}}
     <section class="mb-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -135,7 +166,7 @@
                             <span class="font-semibold text-slate-900">{{ $rp($nilai) }}</span>
                         </div>
                         <div class="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100">
-                            <div class="h-full rounded-full bg-blue-800" style="width: {{ round($pct, 1) }}%"></div>
+                            <div class="h-full rounded-full {{ $k === 'kasbon' ? 'bg-amber-500' : 'bg-blue-800' }}" style="width: {{ round($pct, 1) }}%"></div>
                         </div>
                     </div>
                 @endforeach

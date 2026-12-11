@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\HeldOrderController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
@@ -8,7 +10,6 @@ use App\Http\Controllers\StockController;
 use App\Http\Controllers\UserController;
 use App\Http\Middleware\EnsureUserIsActive;
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\HeldOrderController;
 
 Route::redirect('/', '/login');
 
@@ -32,9 +33,22 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
     Route::get('/pesanan-tersimpan', [HeldOrderController::class, 'index'])->name('held.index');
     Route::post('/pesanan-tersimpan', [HeldOrderController::class, 'store'])->name('held.store');
     Route::delete('/pesanan-tersimpan/{held}', [HeldOrderController::class, 'destroy'])->name('held.destroy');
+
+    // Pelanggan dan kasbon (pemilik dan kasir)
+    Route::get('/pelanggan', [CustomerController::class, 'index'])->name('customers.index');
+    Route::get('/pelanggan/{customer}', [CustomerController::class, 'show'])->whereNumber('customer')->name('customers.show');
+    Route::post('/pelanggan/{customer}/bayar', [CustomerController::class, 'pay'])->whereNumber('customer')->name('customers.pay');
     
     // Hanya pemilik
     Route::middleware('role:owner')->group(function () {
+         Route::get('/pelanggan/tambah', [CustomerController::class, 'create'])->name('customers.create');
+        Route::post('/pelanggan', [CustomerController::class, 'store'])->name('customers.store');
+        Route::get('/pelanggan/{customer}/edit', [CustomerController::class, 'edit'])->whereNumber('customer')->name('customers.edit');
+        Route::put('/pelanggan/{customer}', [CustomerController::class, 'update'])->whereNumber('customer')->name('customers.update');
+        Route::patch('/pelanggan/{customer}/aktif', [CustomerController::class, 'toggle'])->whereNumber('customer')->name('customers.toggle');
+        Route::delete('/pelanggan/{customer}', [CustomerController::class, 'destroy'])->whereNumber('customer')->name('customers.destroy');
+        Route::post('/pelanggan/pembayaran/{payment}/batal', [CustomerController::class, 'cancelPayment'])->whereNumber('payment')->name('customers.payment.cancel');
+        
         Route::get('/produk/tambah', [ProductController::class, 'create'])->name('products.create');
         Route::post('/produk', [ProductController::class, 'store'])->name('products.store');
         Route::get('/produk/{product}/edit', [ProductController::class, 'edit'])->name('products.edit');

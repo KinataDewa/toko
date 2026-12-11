@@ -1,7 +1,9 @@
 @php
     $rp = fn ($n) => number_format((float) $n, 0, ',', '.');
     $fmt = fn ($n) => rtrim(rtrim(number_format((float) $n, 3, ',', ''), '0'), ',');
-    $metode = ['tunai' => 'Tunai', 'qris' => 'QRIS', 'transfer' => 'Transfer'][$sale->metode_bayar] ?? $sale->metode_bayar;
+    $metode = ['tunai' => 'Tunai', 'qris' => 'QRIS', 'transfer' => 'Transfer', 'kasbon' => 'Kasbon'][$sale->metode_bayar] ?? $sale->metode_bayar;
+    $kasbon = $sale->metode_bayar === 'kasbon';
+    $sisaAwal = max(0, (float) $sale->total - (float) $sale->bayar);
 @endphp
 <!DOCTYPE html>
 <html lang="id">
@@ -52,6 +54,9 @@
         <div class="row"><span>No</span><span>{{ $sale->invoice }}</span></div>
         <div class="row"><span>Tanggal</span><span>{{ $sale->created_at->format('d/m/Y H:i') }}</span></div>
         <div class="row"><span>Kasir</span><span>{{ $sale->user?->name ?? '-' }}</span></div>
+        @if ($kasbon && $sale->customer)
+            <div class="row"><span>Pelanggan</span><span>{{ $sale->customer->nama }}</span></div>
+        @endif
         @if ($sale->status === 'batal')
             <div class="batal">DIBATALKAN</div>
         @endif
@@ -67,9 +72,18 @@
 
         <div class="hr"></div>
         <div class="row b big"><span>TOTAL</span><span>{{ $rp($sale->total) }}</span></div>
-        <div class="row"><span>Bayar ({{ $metode }})</span><span>{{ $rp($sale->bayar) }}</span></div>
-        @if ($sale->metode_bayar === 'tunai')
-            <div class="row"><span>Kembali</span><span>{{ $rp($sale->kembalian) }}</span></div>
+        @if ($kasbon)
+            <div class="row"><span>Uang muka</span><span>{{ $rp($sale->bayar) }}</span></div>
+            <div class="row b"><span>SISA UTANG</span><span>{{ $rp($sisaAwal) }}</span></div>
+            @if ($sale->customer)
+                <div class="row"><span>Total utang Anda</span><span>{{ $rp($sale->customer->sisa_utang) }}</span></div>
+            @endif
+            <div class="c b">*** KASBON ***</div>
+        @else
+            <div class="row"><span>Bayar ({{ $metode }})</span><span>{{ $rp($sale->bayar) }}</span></div>
+            @if ($sale->metode_bayar === 'tunai')
+                <div class="row"><span>Kembali</span><span>{{ $rp($sale->kembalian) }}</span></div>
+            @endif
         @endif
         <div class="hr"></div>
 

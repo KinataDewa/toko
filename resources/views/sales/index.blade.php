@@ -1,6 +1,6 @@
 @php
     $rp = fn ($n) => 'Rp' . number_format((float) $n, 0, ',', '.');
-    $metodeLabel = ['tunai' => 'Tunai', 'qris' => 'QRIS', 'transfer' => 'Transfer'];
+    $metodeLabel = ['tunai' => 'Tunai', 'qris' => 'QRIS', 'transfer' => 'Transfer', 'kasbon' => 'Kasbon'];
     $input = 'block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm shadow-sm placeholder:text-slate-400 focus:border-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-700/15';
     $chip = 'rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-blue-50 hover:text-blue-800';
 
@@ -75,7 +75,7 @@
     @endif
 
     {{-- Ringkasan --}}
-    <div class="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
+    <div class="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-6">
         <div class="col-span-2 rounded-2xl border border-blue-900 bg-blue-900 p-4 text-white shadow-sm sm:p-5">
             <div class="text-sm font-medium text-blue-100">Omzet (tanpa yang batal)</div>
             <div class="mt-1 text-2xl font-bold tracking-tight">{{ $rp($omzet) }}</div>
@@ -98,7 +98,7 @@
         {{-- HP: kartu --}}
         <div class="space-y-3 md:hidden">
             @foreach ($sales as $s)
-                @php $batal = $s->status === 'batal'; @endphp
+                @php $batal = $s->status === 'batal'; $kasbon = $s->metode_bayar === 'kasbon'; @endphp
                 <div class="rounded-2xl border bg-white p-4 shadow-sm {{ $batal ? 'border-slate-200 bg-slate-50' : 'border-slate-200' }}">
                     <div class="flex items-start justify-between gap-3">
                         <div class="min-w-0">
@@ -106,6 +106,9 @@
                             <div class="text-xs text-slate-500">
                                 {{ $s->created_at->format('d/m/Y H:i') }} · {{ $s->user?->name ?? '-' }}
                             </div>
+                            @if ($kasbon && $s->customer)
+                                <div class="mt-0.5 text-xs font-medium text-slate-600">Pelanggan: {{ $s->customer->nama }}</div>
+                            @endif
                         </div>
                         <div class="shrink-0 text-right">
                             <div class="font-bold {{ $batal ? 'text-slate-400 line-through' : 'text-slate-900' }}">{{ $rp($s->total) }}</div>
@@ -120,6 +123,10 @@
                                     <div class="mt-1 text-xs text-slate-500">{{ $s->catatan }}</div>
                                 @endif
                             </div>
+                        @elseif ($kasbon && $s->piutang > 0)
+                            <span class="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-700">Belum lunas · sisa {{ $rp($s->piutang) }}</span>
+                        @elseif ($kasbon)
+                            <span class="rounded-md bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-700">Kasbon lunas</span>
                         @else
                             <span class="rounded-md bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-700">Selesai</span>
                         @endif
@@ -139,7 +146,7 @@
             @endforeach
         </div>
 
-        {{-- Laptop: tabel --}}
+        {{-- Tablet dan laptop: tabel --}}
         <div class="hidden overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm md:block">
             <table class="min-w-full text-sm">
                 <thead class="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
@@ -155,7 +162,7 @@
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     @foreach ($sales as $s)
-                        @php $batal = $s->status === 'batal'; @endphp
+                        @php $batal = $s->status === 'batal'; $kasbon = $s->metode_bayar === 'kasbon'; @endphp
                         <tr class="{{ $batal ? 'bg-slate-50 text-slate-400' : 'text-slate-700 hover:bg-slate-50/60' }}">
                             <td class="whitespace-nowrap px-4 py-3">
                                 <a href="{{ route('sales.receipt', $s) }}" class="font-semibold {{ $batal ? 'text-slate-500' : 'text-blue-800' }} hover:underline">{{ $s->invoice }}</a>
@@ -163,7 +170,12 @@
                             </td>
                             <td class="whitespace-nowrap px-4 py-3">{{ $s->created_at->format('d/m/Y H:i') }}</td>
                             <td class="whitespace-nowrap px-4 py-3">{{ $s->user?->name ?? '-' }}</td>
-                            <td class="whitespace-nowrap px-4 py-3">{{ $metodeLabel[$s->metode_bayar] ?? $s->metode_bayar }}</td>
+                            <td class="whitespace-nowrap px-4 py-3">
+                                {{ $metodeLabel[$s->metode_bayar] ?? $s->metode_bayar }}
+                                @if ($kasbon && $s->customer)
+                                    <div class="text-xs text-slate-500">{{ $s->customer->nama }}</div>
+                                @endif
+                            </td>
                             <td class="whitespace-nowrap px-4 py-3 text-right font-semibold {{ $batal ? 'line-through' : 'text-slate-900' }}">{{ $rp($s->total) }}</td>
                             <td class="px-4 py-3">
                                 @if ($batal)
@@ -171,6 +183,11 @@
                                     @if ($s->catatan)
                                         <div class="mt-1 max-w-[14rem] text-xs text-slate-500">{{ $s->catatan }}</div>
                                     @endif
+                                @elseif ($kasbon && $s->piutang > 0)
+                                    <span class="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-700">Belum lunas</span>
+                                    <div class="mt-1 text-xs text-slate-500">sisa {{ $rp($s->piutang) }}</div>
+                                @elseif ($kasbon)
+                                    <span class="rounded-md bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-700">Kasbon lunas</span>
                                 @else
                                     <span class="rounded-md bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-700">Selesai</span>
                                 @endif

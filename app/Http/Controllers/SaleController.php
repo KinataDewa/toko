@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Customer;
 use App\Models\Product;
 use App\Models\ProductUnit;
 use App\Models\Sale;
@@ -22,7 +23,7 @@ class SaleController extends Controller
         $request->validate([
             'dari' => 'nullable|date',
             'sampai' => 'nullable|date',
-            'metode' => 'nullable|in:tunai,qris,transfer',
+            'metode' => 'nullable|in:tunai,qris,transfer,kasbon',
             'q' => 'nullable|string|max:50',
         ]);
 
@@ -50,7 +51,7 @@ class SaleController extends Controller
             ->keyBy('metode_bayar');
 
         $sales = (clone $base)
-            ->with('user')
+            ->with(['user', 'customer'])
             ->withCount('items')
             ->latest()
             ->paginate(20)
@@ -91,14 +92,31 @@ class SaleController extends Controller
             ->filter(fn ($p) => $p['units']->isNotEmpty())
             ->values();
 
-        return view('sales.create', compact('products'));
+        // pelanggan aktif beserta sisa utangnya (untuk pilihan kasbon)
+        $customers = Customer::where('aktif', true)
+            ->withSum(['sales as utang' => fn ($s) => $s->where('status', 'selesai')], 'piutang')
+            ->orderBy('nama')
+            ->get()
+            ->map(fn ($c) => [
+                'id' => $c->id,
+                'nama' => $c->nama,
+                'telepon' => $c->telepon,
+                'limit' => $c->limit_kasbon !== null ? (float) $c->limit_kasbon : null,
+                'utang' => (float) ($c->utang ?? 0),
+            ])
+            ->values();
+
+        return view('sales.create', compact('products', 'customers'));
     }
 
     public function store(Request $request)
     {
         $data = $request->validate([
-            'metode_bayar' => 'required|in:tunai,qris,transfer',
+            'metode_bayar' => 'required|in:tunai,qris,transfer,kasbon',
             'bayar' => 'nullable|numeric|min:0',
+            'customer_id' => 'nullable|integer|exists:customers,id',
+            'customer_nama' => 'nullable|string|max:100',
+            'customer_telp' => 'nullable|string|max:30',
             'items' => 'required|array|min:1',
             'items.*.product_id' => 'required|integer|exists:products,id',
             'items.*.unit_id' => 'required|integer|exists:product_units,id',
@@ -109,6 +127,14 @@ class SaleController extends Controller
             'items.*.jumlah.gt' => 'Jumlah barang harus lebih dari 0.',
             'items.*.jumlah.required' => 'Jumlah barang wajib diisi.',
         ]);
+
+        if ($data['metode_bayar'] === 'kasbon'
+            && empty($data['customer_id'])
+            && trim((string) ($data['customer_nama'] ?? '')) === '') {
+            throw ValidationException::withMessages([
+                'customer_id' => 'Pilih atau isi nama pelanggan untuk kasbon.',
+            ]);
+        }
 
         // gabungkan baris yang produk, satuan, dan jenis harganya sama
         $lines = [];
@@ -200,6 +226,10 @@ class SaleController extends Controller
 
             // pembayaran
             $bayar = isset($data['bayar']) ? (float) $data['bayar'] : 0.0;
+            $kembalian = 0.0;
+            $piutang = 0.0;
+            $customerId = null;
+
             if ($data['metode_bayar'] === 'tunai') {
                 if ($bayar + 0.0001 < $total) {
                     throw ValidationException::withMessages([
@@ -207,18 +237,54 @@ class SaleController extends Controller
                     ]);
                 }
                 $kembalian = $bayar - $total;
+            } elseif ($data['metode_bayar'] === 'kasbon') {
+                // bayar = uang muka (boleh 0), sisanya jadi utang
+                if ($bayar >= $total - 0.0001) {
+                    throw ValidationException::withMessages([
+                        'bayar' => 'Uang muka harus kurang dari total belanja. Kalau dibayar lunas, pilih metode bayar biasa.',
+                    ]);
+                }
+                $piutang = round($total - $bayar, 2);
+
+                if (! empty($data['customer_id'])) {
+                    $customer = Customer::where('aktif', true)->find($data['customer_id']);
+                    if (! $customer) {
+                        throw ValidationException::withMessages([
+                            'customer_id' => 'Pelanggan tidak ditemukan atau sudah dinonaktifkan.',
+                        ]);
+                    }
+                } else {
+                    // pelanggan baru dari kasir: otomatis masuk daftar pelanggan
+                    $nama = trim((string) $data['customer_nama']);
+                    $telp = trim((string) ($data['customer_telp'] ?? ''));
+
+                    $customer = Customer::whereRaw('LOWER(nama) = ?', [mb_strtolower($nama)])
+                        ->when(
+                            $telp !== '',
+                            fn ($q) => $q->where('telepon', $telp),
+                            fn ($q) => $q->where(fn ($w) => $w->whereNull('telepon')->orWhere('telepon', ''))
+                        )
+                        ->first()
+                        ?? Customer::create([
+                            'nama' => $nama,
+                            'telepon' => $telp !== '' ? $telp : null,
+                            'aktif' => true,
+                        ]);
+                }
+                $customerId = $customer->id;
             } else {
                 $bayar = $total;
-                $kembalian = 0.0;
             }
 
             $sale = Sale::create([
                 'invoice' => 'TMP-' . Str::random(16),
                 'user_id' => $request->user()->id,
+                'customer_id' => $customerId,
                 'metode_bayar' => $data['metode_bayar'],
                 'total' => $total,
                 'bayar' => $bayar,
                 'kembalian' => $kembalian,
+                'piutang' => $piutang,
                 'status' => 'selesai',
             ]);
             $sale->update([
@@ -295,7 +361,7 @@ class SaleController extends Controller
 
     public function receipt(Sale $sale)
     {
-        $sale->load(['items', 'user']);
+        $sale->load(['items', 'user', 'customer']);
 
         return view('sales.receipt', compact('sale'));
     }
@@ -311,6 +377,21 @@ class SaleController extends Controller
                 throw ValidationException::withMessages([
                     'sale' => 'Transaksi ini sudah dibatalkan sebelumnya.',
                 ]);
+            }
+
+            // kasbon yang sudah menerima cicilan tidak bisa langsung dibatalkan
+            if ($sale->metode_bayar === 'kasbon') {
+                $adaCicilan = DB::table('debt_payment_sales')
+                    ->join('debt_payments', 'debt_payments.id', '=', 'debt_payment_sales.debt_payment_id')
+                    ->where('debt_payment_sales.sale_id', $sale->id)
+                    ->where('debt_payments.status', 'selesai')
+                    ->exists();
+
+                if ($adaCicilan) {
+                    throw ValidationException::withMessages([
+                        'sale' => 'Transaksi kasbon ini sudah menerima cicilan. Batalkan pembayaran cicilannya dulu di halaman pelanggan.',
+                    ]);
+                }
             }
 
             foreach ($sale->items as $item) {
@@ -349,6 +430,7 @@ class SaleController extends Controller
 
             $sale->update([
                 'status' => 'batal',
+                'piutang' => 0,
                 'catatan' => $request->input('catatan') ?: null,
             ]);
         });
