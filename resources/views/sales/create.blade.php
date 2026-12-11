@@ -5,7 +5,9 @@
 <x-app-layout>
     {{-- Tata letak kasir di laptop: menempel dari bawah bilah atas (4rem) sampai dasar layar, di kanan menu kiri (16rem) --}}
     <style>
-    .ks-foot > * + * { margin-top: 0.625rem; }
+            .ks-foot > * + * { margin-top: 0.625rem; }
+        .ks-left, .ks-cart .overflow-y-auto { scrollbar-width: none; -ms-overflow-style: none; }
+        .ks-left::-webkit-scrollbar, .ks-cart .overflow-y-auto::-webkit-scrollbar { display: none; }
         @media (min-width: 1024px) {
             .ks-shell { position: fixed; top: 4rem; left: 16rem; right: 0; bottom: 0; display: flex; overflow: hidden; background: #f8fafc; }
             .ks-left { flex: 1 1 0%; min-width: 0; overflow-y: auto; padding: 0 1.5rem 1.5rem; }
