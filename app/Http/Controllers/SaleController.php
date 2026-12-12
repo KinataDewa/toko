@@ -74,6 +74,7 @@ class SaleController extends Controller
                     'nama' => $p->nama,
                     'kategori' => $p->kategori,
                     'barcode' => $p->barcode,
+                    'gambar' => $p->gambar ? '/storage/' . $p->gambar : null,                    
                     'satuan_dasar' => $p->satuan_dasar,
                     'boleh_desimal' => (bool) $p->boleh_desimal,
                     'stok' => (float) $p->stok,

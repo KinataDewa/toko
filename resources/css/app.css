@@ -1,3 +1,19 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+html {
+    -webkit-text-size-adjust: 100%;
+    touch-action: manipulation; /* matikan zoom ketuk-dua-kali */
+}
+body {
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none; /* matikan efek tarik-memantul */
+}
+
+/* Cegah auto-zoom iOS saat kolom input difokuskan (iOS zoom jika font < 16px) */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]),
+select,
+textarea {
+    font-size: 16px !important;
+}

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Product;
+use App\Services\ImageService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -36,24 +37,36 @@ class ProductController extends Controller
 
     public function store(Request $request)
     {
-        $data = $request->validate($this->rules());
+        $data = $request->validate($this->rules(), $this->messages());
         $data['units'] = $this->prepareUnits($data);
         $this->checkPrices($data);
 
-        DB::transaction(function () use ($data, $request) {
-            $product = Product::create([
-                'nama' => $data['nama'],
-                'kategori' => $data['kategori'],
-                'barcode' => $data['barcode'] ?? null,
-                'satuan_dasar' => $data['satuan_dasar'],
-                'boleh_desimal' => $request->boolean('boleh_desimal'),
-                'stok' => 0,
-                'stok_minimum' => $data['stok_minimum'] ?? 0,
-                'harga_beli' => $data['harga_beli'],
-            ]);
+        $gambar = $request->hasFile('gambar') ? ImageService::simpan($request->file('gambar'), 'produk') : null;
 
-            $this->saveUnits($product, $data['units']);
-        });
+        try {
+            DB::transaction(function () use ($data, $request, $gambar) {
+                $product = Product::create([
+                    'nama' => $data['nama'],
+                    'kategori' => $data['kategori'],
+                    'barcode' => $data['barcode'] ?? null,
+                    'satuan_dasar' => $data['satuan_dasar'],
+                    'boleh_desimal' => $request->boolean('boleh_desimal'),
+                    'stok' => 0,
+                    'stok_minimum' => $data['stok_minimum'] ?? 0,
+                    'harga_beli' => $data['harga_beli'],
+                ]);
+
+                if ($gambar) {
+                    $product->gambar = $gambar;
+                    $product->save();
+                }
+
+                $this->saveUnits($product, $data['units']);
+            });
+        } catch (\Throwable $e) {
+            ImageService::hapus($gambar);
+            throw $e;
+        }
 
         return redirect()->route('products.index')->with('status', 'Produk berhasil ditambahkan.');
     }
@@ -67,7 +80,7 @@ class ProductController extends Controller
 
     public function update(Request $request, Product $product)
     {
-        $data = $request->validate($this->rules($product));
+        $data = $request->validate($this->rules($product), $this->messages());
 
         // kalau sudah ada stok, satuan terkecil dikunci supaya angka stok tidak salah arti
         if ((float) $product->stok > 0) {
@@ -77,21 +90,42 @@ class ProductController extends Controller
         $data['units'] = $this->prepareUnits($data);
         $this->checkPrices($data);
 
-        DB::transaction(function () use ($data, $request, $product) {
-            $product->update([
-                'nama' => $data['nama'],
-                'kategori' => $data['kategori'],
-                'barcode' => $data['barcode'] ?? null,
-                'satuan_dasar' => $data['satuan_dasar'],
-                'boleh_desimal' => $request->boolean('boleh_desimal'),
-                'stok_minimum' => $data['stok_minimum'] ?? 0,
-                'harga_beli' => $data['harga_beli'],
-            ]);
+        $lama = $product->gambar;
+        $baru = $request->hasFile('gambar') ? ImageService::simpan($request->file('gambar'), 'produk') : null;
+        $hapus = $request->boolean('hapus_gambar');
 
-            // satuan & harga dibuat ulang (harga di transaksi disimpan sebagai salinan, jadi aman)
-            $product->units()->delete();
-            $this->saveUnits($product, $data['units']);
-        });
+        try {
+            DB::transaction(function () use ($data, $request, $product, $baru, $hapus) {
+                $product->update([
+                    'nama' => $data['nama'],
+                    'kategori' => $data['kategori'],
+                    'barcode' => $data['barcode'] ?? null,
+                    'satuan_dasar' => $data['satuan_dasar'],
+                    'boleh_desimal' => $request->boolean('boleh_desimal'),
+                    'stok_minimum' => $data['stok_minimum'] ?? 0,
+                    'harga_beli' => $data['harga_beli'],
+                ]);
+
+                if ($baru) {
+                    $product->gambar = $baru;
+                    $product->save();
+                } elseif ($hapus) {
+                    $product->gambar = null;
+                    $product->save();
+                }
+
+                // satuan & harga dibuat ulang (harga di transaksi disimpan sebagai salinan, jadi aman)
+                $product->units()->delete();
+                $this->saveUnits($product, $data['units']);
+            });
+        } catch (\Throwable $e) {
+            ImageService::hapus($baru);
+            throw $e;
+        }
+
+        if ($baru || $hapus) {
+            ImageService::hapus($lama);
+        }
 
         return redirect()->route('products.index')->with('status', 'Produk berhasil diperbarui.');
     }
@@ -109,6 +143,7 @@ class ProductController extends Controller
             'nama' => 'required|string|max:255',
             'kategori' => 'required|in:rokok,sembako',
             'barcode' => ['nullable', 'string', 'max:50', Rule::unique('products', 'barcode')->ignore($product?->id)],
+            'gambar' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'satuan_dasar' => 'required|string|max:20',
             'boleh_desimal' => 'boolean',
             'stok_minimum' => 'nullable|numeric|min:0',
@@ -120,6 +155,16 @@ class ProductController extends Controller
             'units.*.prices' => 'required|array|min:1',
             'units.*.prices.*.min_qty' => 'required|numeric|min:0.001',
             'units.*.prices.*.harga' => 'required|numeric|min:0',
+        ];
+    }
+
+    private function messages(): array
+    {
+        return [
+            'gambar.image' => 'File foto harus berupa gambar (JPG, PNG, atau WebP).',
+            'gambar.mimes' => 'Foto harus berformat JPG, PNG, atau WebP.',
+            'gambar.max' => 'Ukuran foto maksimal 2 MB.',
+            'gambar.uploaded' => 'Foto gagal diunggah. Ukurannya mungkin terlalu besar untuk server.',
         ];
     }
 

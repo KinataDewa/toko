@@ -569,8 +569,11 @@
                         <template x-for="p in list" :key="p.id">
                             <button type="button" @click="openPick(p)"
                                     class="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-3 text-left shadow-sm transition hover:border-blue-300 hover:bg-blue-50/40 active:bg-blue-50">
-                                <span class="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-slate-100 text-sm font-semibold text-slate-600"
-                                      x-text="p.nama.substring(0, 2).toUpperCase()"></span>
+                                <span class="grid shrink-0 place-items-center overflow-hidden rounded-xl bg-slate-100 text-sm font-semibold text-slate-600"
+                                      style="width:3.5rem;height:3.5rem">
+                                    <img x-show="p.gambar" :src="p.gambar" :alt="p.nama" loading="lazy" style="width:100%;height:100%;object-fit:cover">
+                                    <span x-show="!p.gambar" x-text="p.nama.substring(0, 2).toUpperCase()"></span>
+                                </span>    
                                 <span class="min-w-0 flex-1">
                                     <span class="block truncate text-base font-semibold text-slate-900" x-text="p.nama"></span>
                                     <span class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-500">
@@ -765,6 +768,9 @@
                                 <button type="button" @click="closeModal()" class="-ml-1 rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" aria-label="Tutup">
                                     <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg>
                                 </button>
+                                <img x-show="m.p.gambar" :src="m.p.gambar" :alt="m.p.nama"
+                                     class="shrink-0 rounded-xl border border-slate-200"
+                                     style="width:3.5rem;height:3.5rem;object-fit:cover">
                                 <div class="min-w-0">
                                     <div class="truncate text-base font-bold uppercase tracking-tight text-slate-900" x-text="m.p.nama"></div>
                                     <div class="text-xs text-slate-500" x-text="'Stok ' + fmt(m.p.stok) + ' ' + m.p.satuan_dasar"></div>

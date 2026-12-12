@@ -5,6 +5,7 @@
 
     $product = $product ?? null;
     $kunciSatuan = $product && (float) $product->stok > 0;
+    $fotoSekarang = $product?->gambar ? '/storage/' . $product->gambar : null;
 
     $initialUnits = old('units');
     if ($initialUnits === null && $product) {
@@ -21,9 +22,11 @@
 @endphp
 
 <script>
-    function productForm(initialUnits, initialSatuan) {
+    function productForm(initialUnits, initialSatuan, initialFoto) {
         return {
             satuan: initialSatuan || 'bungkus',
+            foto: initialFoto || null,
+            hapusFoto: false,
             units: (initialUnits && initialUnits.length) ? initialUnits
                 : [{ nama: 'bungkus', isi: 1, harga_grosir: '', prices: [{ min_qty: 1, harga: '' }] }],
             init() {
@@ -31,6 +34,11 @@
                 this.units[0].nama = this.satuan;
                 this.units.forEach(u => { if (u.harga_grosir === undefined || u.harga_grosir === null) { u.harga_grosir = ''; } });
                 this.$watch('satuan', v => { this.units[0].nama = v; });
+            },
+            pilihFoto(e) {
+                const f = e.target.files[0];
+                this.hapusFoto = false;
+                this.foto = f ? URL.createObjectURL(f) : (initialFoto || null);
             },
             addUnit() { this.units.push({ nama: '', isi: '', harga_grosir: '', prices: [{ min_qty: 1, harga: '' }] }); },
             removeUnit(i) { this.units.splice(i, 1); },
@@ -51,8 +59,8 @@
     </div>
 @endif
 
-<form method="POST" action="{{ $action }}"
-      x-data="productForm({{ Js::from($initialUnits) }}, {{ Js::from(old('satuan_dasar', $product?->satuan_dasar ?? 'bungkus')) }})"
+<form method="POST" action="{{ $action }}" enctype="multipart/form-data"
+      x-data="productForm({{ Js::from($initialUnits) }}, {{ Js::from(old('satuan_dasar', $product?->satuan_dasar ?? 'bungkus')) }}, {{ Js::from($fotoSekarang) }})"
       class="mx-auto max-w-4xl space-y-5">
     @csrf
     @if ($httpMethod !== 'POST')
@@ -113,6 +121,36 @@
                            class="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-800 focus:ring-blue-700">
                     <span>Boleh desimal<br><span class="text-xs text-slate-500">Untuk barang timbangan, mis. 2,5 kg</span></span>
                 </label>
+            </div>
+        </div>
+    </section>
+
+    {{-- Foto produk --}}
+    <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+        <h2 class="font-semibold text-slate-900">Foto produk <span class="text-sm font-normal text-slate-400">(boleh kosong)</span></h2>
+
+        <div class="mt-4 flex flex-wrap items-center gap-5">
+            <div class="grid h-28 w-28 shrink-0 place-items-center overflow-hidden rounded-2xl border border-slate-200 bg-slate-50">
+                <img x-show="foto && !hapusFoto" :src="foto" alt="Foto produk" class="h-full w-full object-cover">
+                <svg x-show="!foto || hapusFoto" class="h-9 w-9 text-slate-300" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
+                    <rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path stroke-linecap="round" stroke-linejoin="round" d="M21 16l-5-5-8 8"/>
+                </svg>
+            </div>
+
+            <div class="space-y-2">
+                <label for="gambar" class="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-blue-800 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-900">
+                    <span x-text="foto && !hapusFoto ? 'Ganti foto' : 'Pilih atau ambil foto'"></span>
+                </label>
+                <input id="gambar" name="gambar" type="file" accept="image/*" class="sr-only" @change="pilihFoto($event)">
+                <p class="text-xs text-slate-500">JPG, PNG, atau WebP, maksimal 2 MB. Otomatis diperkecil. Di tablet bisa langsung memotret.</p>
+
+                @if ($fotoSekarang)
+                    <label class="inline-flex items-center gap-2 text-sm text-red-600">
+                        <input type="checkbox" name="hapus_gambar" value="1" x-model="hapusFoto"
+                               class="h-4 w-4 rounded border-slate-300 text-red-600 focus:ring-red-600">
+                        Hapus foto
+                    </label>
+                @endif
             </div>
         </div>
     </section>

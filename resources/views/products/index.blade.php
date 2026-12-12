@@ -92,22 +92,35 @@
                     $punyaSatuanBesar = $p->units->contains(fn ($u) => (float) $u->isi > 1);
                 @endphp
                 <div class="flex flex-col rounded-2xl border bg-white p-4 shadow-sm {{ $menipis ? 'border-red-200' : 'border-slate-200' }} {{ $p->aktif ? '' : 'opacity-75' }}">
-                    {{-- Nama + stok --}}
+                    {{-- Foto + nama + stok --}}
                     <div class="flex items-start justify-between gap-3">
-                        <div class="min-w-0">
-                            <h3 class="truncate text-base font-semibold text-slate-900" title="{{ $p->nama }}">{{ $p->nama }}</h3>
-                            <div class="mt-1 flex flex-wrap items-center gap-2 text-xs">
-                                <span class="rounded-md px-2 py-0.5 font-medium {{ $p->kategori === 'rokok' ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-600' }}">
-                                    {{ ucfirst($p->kategori) }}
-                                </span>
-                                @if ($p->barcode)
-                                    <span class="text-slate-400">{{ $p->barcode }}</span>
-                                @endif
-                                @if (! $p->aktif)
-                                    <span class="rounded-md bg-slate-200 px-2 py-0.5 font-semibold text-slate-600">Nonaktif</span>
-                                @elseif ($menipis)
-                                    <span class="rounded-md bg-red-100 px-2 py-0.5 font-semibold text-red-700">Stok menipis</span>
-                                @endif
+                        <div class="flex min-w-0 items-start gap-3">
+                            @if ($p->gambar)
+                                <img src="/storage/{{ $p->gambar }}" alt="{{ $p->nama }}" loading="lazy"
+                                     class="shrink-0 rounded-xl border border-slate-200"
+                                     style="width:3.5rem;height:3.5rem;object-fit:cover">
+                            @else
+                                <div class="grid shrink-0 place-items-center rounded-xl bg-slate-100 text-lg font-semibold text-slate-400"
+                                     style="width:3.5rem;height:3.5rem">
+                                    {{ mb_strtoupper(mb_substr($p->nama, 0, 1)) }}
+                                </div>
+                            @endif
+
+                            <div class="min-w-0">
+                                <h3 class="truncate text-base font-semibold text-slate-900" title="{{ $p->nama }}">{{ $p->nama }}</h3>
+                                <div class="mt-1 flex flex-wrap items-center gap-2 text-xs">
+                                    <span class="rounded-md px-2 py-0.5 font-medium {{ $p->kategori === 'rokok' ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-600' }}">
+                                        {{ ucfirst($p->kategori) }}
+                                    </span>
+                                    @if ($p->barcode)
+                                        <span class="text-slate-400">{{ $p->barcode }}</span>
+                                    @endif
+                                    @if (! $p->aktif)
+                                        <span class="rounded-md bg-slate-200 px-2 py-0.5 font-semibold text-slate-600">Nonaktif</span>
+                                    @elseif ($menipis)
+                                        <span class="rounded-md bg-red-100 px-2 py-0.5 font-semibold text-red-700">Stok menipis</span>
+                                    @endif
+                                </div>
                             </div>
                         </div>
 
