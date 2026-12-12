@@ -12,7 +12,10 @@
         $initialUnits = $product->units->map(fn ($u) => [
             'nama' => $u->nama,
             'isi' => (float) $u->isi,
-            'harga_grosir' => $u->harga_grosir !== null ? (float) $u->harga_grosir : '',
+            'grosir' => $u->grosirPrices->map(fn ($g) => [
+                'min_qty' => (float) $g->min_qty,
+                'harga' => (float) $g->harga,
+            ])->values(),
             'prices' => $u->prices->map(fn ($p) => [
                 'min_qty' => (float) $p->min_qty,
                 'harga' => (float) $p->harga,
@@ -28,11 +31,11 @@
             foto: initialFoto || null,
             hapusFoto: false,
             units: (initialUnits && initialUnits.length) ? initialUnits
-                : [{ nama: 'bungkus', isi: 1, harga_grosir: '', prices: [{ min_qty: 1, harga: '' }] }],
+                : [{ nama: 'bungkus', isi: 1, grosir: [], prices: [{ min_qty: 1, harga: '' }] }],
             init() {
                 this.units[0].isi = 1;
                 this.units[0].nama = this.satuan;
-                this.units.forEach(u => { if (u.harga_grosir === undefined || u.harga_grosir === null) { u.harga_grosir = ''; } });
+                this.units.forEach(u => { if (!Array.isArray(u.grosir)) { u.grosir = []; } });
                 this.$watch('satuan', v => { this.units[0].nama = v; });
             },
             pilihFoto(e) {
@@ -40,10 +43,15 @@
                 this.hapusFoto = false;
                 this.foto = f ? URL.createObjectURL(f) : (initialFoto || null);
             },
-            addUnit() { this.units.push({ nama: '', isi: '', harga_grosir: '', prices: [{ min_qty: 1, harga: '' }] }); },
+            addUnit() { this.units.push({ nama: '', isi: '', grosir: [], prices: [{ min_qty: 1, harga: '' }] }); },
             removeUnit(i) { this.units.splice(i, 1); },
             addPrice(u) { u.prices.push({ min_qty: '', harga: '' }); },
             removePrice(u, j) { u.prices.splice(j, 1); },
+            addGrosir(u) { u.grosir.push({ min_qty: u.grosir.length ? '' : 1, harga: '' }); },
+            removeGrosir(u, j) {
+                u.grosir.splice(j, 1);
+                if (u.grosir.length) { u.grosir[0].min_qty = 1; }
+            },
         };
     }
 </script>
@@ -223,15 +231,38 @@
                         </button>
                     </div>
 
-                    {{-- Harga grosir --}}
+                    {{-- Harga grosir bertingkat --}}
                     <div class="mt-4 rounded-xl bg-white p-3 ring-1 ring-blue-200 sm:p-4">
-                        <label class="text-sm font-semibold text-blue-900" x-text="'Harga grosir per ' + (u.nama || 'satuan') + ' (Rp)'"></label>
-                        <input type="number" step="any" min="0" inputmode="decimal"
-                               :name="`units[${i}][harga_grosir]`" x-model="u.harga_grosir"
-                               placeholder="kosong = tidak ada harga grosir" class="{{ $input }}">
-                        <p class="mt-1 text-xs text-slate-500">
-                            Dipakai kalau kasir menyalakan Mode grosir, berapa pun jumlah belinya. Tidak boleh di bawah modal.
+                        <div class="text-sm font-semibold text-blue-900" x-text="'Harga grosir per ' + (u.nama || 'satuan')"></div>
+                        <p class="mt-0.5 text-xs text-slate-500">
+                            Dipakai kalau kasir memilih harga Grosir. Tingkat pertama berlaku berapa pun jumlah belinya
+                            (3 atau 4 pun tetap grosir). Tingkat berikutnya untuk pembelian lebih banyak. Tidak boleh di bawah modal.
                         </p>
+
+                        <div class="mt-3 space-y-2">
+                            <template x-for="(g, j) in u.grosir" :key="j">
+                                <div class="flex items-end gap-2">
+                                    <div class="w-28 shrink-0">
+                                        <label class="text-xs text-slate-600">Mulai qty</label>
+                                        <input type="number" step="any" min="0.001" inputmode="decimal"
+                                               :name="`units[${i}][grosir][${j}][min_qty]`" x-model="g.min_qty" :readonly="j === 0" required class="{{ $input }}">
+                                    </div>
+                                    <div class="flex-1">
+                                        <label class="text-xs text-slate-600" x-text="'Harga grosir per ' + (u.nama || 'satuan') + ' (Rp)'"></label>
+                                        <input type="number" step="any" min="0" inputmode="decimal"
+                                               :name="`units[${i}][grosir][${j}][harga]`" x-model="g.harga" required class="{{ $input }}">
+                                    </div>
+                                    <button type="button" @click="removeGrosir(u, j)"
+                                            class="mb-1.5 rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600" aria-label="Hapus tingkat grosir">
+                                        <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg>
+                                    </button>
+                                </div>
+                            </template>
+                        </div>
+
+                        <p x-show="u.grosir.length === 0" class="mt-2 text-sm text-slate-500">Belum ada harga grosir untuk satuan ini.</p>
+                        <button type="button" @click="addGrosir(u)" class="mt-2 text-sm font-medium text-blue-800 hover:underline"
+                                x-text="u.grosir.length === 0 ? '+ Tambah harga grosir' : '+ Tambah tingkat grosir (lebih murah kalau beli banyak)'"></button>
                     </div>
                 </div>
             </template>

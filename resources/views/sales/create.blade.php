@@ -122,8 +122,11 @@
                     return u.prices.map(t => this.fmt(t.min_qty) + '+ ' + this.rp(t.harga)).join('  ·  ');
                 },
                 priceOf(u, qty, gro) {
-                    if (gro && u.harga_grosir !== null) { return u.harga_grosir; }
-                    let h = u.prices[0].harga;
+                    if (gro && u.harga_grosir !== null) {
+                        let g = u.grosir[0].harga;
+                        u.grosir.forEach(t => { if (Number(qty) + 0.0000001 >= t.min_qty) { g = t.harga; } });
+                        return g;
+                    }                    let h = u.prices[0].harga;
                     u.prices.forEach(t => { if (Number(qty) + 0.0000001 >= t.min_qty) { h = t.harga; } });
                     return h;
                 },
@@ -814,8 +817,9 @@
                                                 :class="m.gro ? 'border-blue-800 bg-blue-50 ring-2 ring-blue-800/15' : 'border-slate-200 bg-white hover:bg-slate-50'"
                                                 class="rounded-xl border px-3 py-2.5 text-left transition">
                                             <span class="block text-sm font-semibold text-slate-900">Grosir</span>
-                                            <span class="block text-xs text-slate-500" x-text="mUnit ? rp(mUnit.harga_grosir) : ''"></span>
-                                        </button>
+                                            <span class="block text-xs text-slate-500" x-text="mUnit ? rp(priceOf(mUnit, m.qty, true)) : ''"></span>
+                                            <span class="block text-[11px] text-slate-400" x-show="mUnit && mUnit.grosir.length > 1"
+                                                  x-text="mUnit ? mUnit.grosir.map(t => fmt(t.min_qty) + '+ ' + rp(t.harga)).join(' · ') : ''"></span>                                        </button>
                                     </div>
                                 </div>
 

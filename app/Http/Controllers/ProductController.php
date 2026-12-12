@@ -16,7 +16,7 @@ class ProductController extends Controller
         // produk nonaktif hanya boleh dilihat pemilik
         $arsip = $request->boolean('arsip') && $request->user()->role === 'owner';
 
-        $products = Product::with(['units' => fn ($q) => $q->orderBy('isi'), 'units.prices'])
+        $products = Product::with(['units' => fn ($q) => $q->orderBy('isi'), 'units.prices', 'units.grosirPrices'])
             ->where('aktif', ! $arsip)
             ->when($request->q, function ($query, $s) {
                 $query->where(function ($w) use ($s) {
@@ -73,7 +73,7 @@ class ProductController extends Controller
 
     public function edit(Product $product)
     {
-        $product->load(['units' => fn ($q) => $q->orderBy('isi'), 'units.prices']);
+        $product->load(['units' => fn ($q) => $q->orderBy('isi'), 'units.prices', 'units.grosirPrices']);
 
         return view('products.edit', compact('product'));
     }
@@ -151,7 +151,9 @@ class ProductController extends Controller
             'units' => 'required|array|min:1',
             'units.*.nama' => 'required|string|max:20',
             'units.*.isi' => 'required|numeric|min:0.001',
-            'units.*.harga_grosir' => 'nullable|numeric|min:0',
+            'units.*.grosir' => 'nullable|array',
+            'units.*.grosir.*.min_qty' => 'required|numeric|min:0.001',
+            'units.*.grosir.*.harga' => 'required|numeric|min:0',
             'units.*.prices' => 'required|array|min:1',
             'units.*.prices.*.min_qty' => 'required|numeric|min:0.001',
             'units.*.prices.*.harga' => 'required|numeric|min:0',
@@ -165,6 +167,8 @@ class ProductController extends Controller
             'gambar.mimes' => 'Foto harus berformat JPG, PNG, atau WebP.',
             'gambar.max' => 'Ukuran foto maksimal 2 MB.',
             'gambar.uploaded' => 'Foto gagal diunggah. Ukurannya mungkin terlalu besar untuk server.',
+            'units.*.grosir.*.min_qty.required' => 'Tingkat harga grosir: isi "mulai qty".',
+            'units.*.grosir.*.harga.required' => 'Tingkat harga grosir: isi harganya.',
         ];
     }
 
@@ -219,28 +223,53 @@ class ProductController extends Controller
                 ]);
             }
 
-            $grosir = $u['harga_grosir'] ?? null;
-            if ($grosir !== null && $grosir !== '' && (float) $grosir + 0.0001 < $modal) {
-                throw ValidationException::withMessages([
-                    'harga_beli' => "Harga grosir {$u['nama']} ({$rp($grosir)}) lebih rendah dari modalnya ({$rp($modal)}). "
-                        . "Naikkan harga grosirnya atau cek harga beli.",
-                ]);
+            $tingkat = $this->grosirTiers($u);
+            $dipakai = [];
+            foreach ($tingkat as $g) {
+                $kunci = rtrim(rtrim(number_format((float) $g['min_qty'], 3, '.', ''), '0'), '.');
+                if (isset($dipakai[$kunci])) {
+                    throw ValidationException::withMessages([
+                        'units' => "Harga grosir {$u['nama']}: ada dua tingkat dengan \"mulai qty\" yang sama ({$kunci}).",
+                    ]);
+                }
+                $dipakai[$kunci] = true;
+
+                if ((float) $g['harga'] + 0.0001 < $modal) {
+                    throw ValidationException::withMessages([
+                        'harga_beli' => "Harga grosir {$u['nama']} mulai {$kunci} ({$rp($g['harga'])}) lebih rendah dari modalnya ({$rp($modal)}). "
+                            . "Naikkan harga grosirnya atau cek harga beli.",
+                    ]);
+                }
             }
         }
+    }
+
+    /** Tingkat harga grosir satu satuan, urut dari qty terkecil. Kosong = tidak ada harga grosir. */
+    private function grosirTiers(array $u): array
+    {
+        $tingkat = array_values(array_filter($u['grosir'] ?? [], fn ($g) => isset($g['min_qty'], $g['harga'])
+            && $g['min_qty'] !== '' && $g['harga'] !== ''));
+        usort($tingkat, fn ($a, $b) => (float) $a['min_qty'] <=> (float) $b['min_qty']);
+
+        return $tingkat;
     }
 
     private function saveUnits(Product $product, array $units): void
     {
         foreach ($units as $u) {
-            $grosir = $u['harga_grosir'] ?? null;
+            $tingkat = $this->grosirTiers($u);
 
             $unit = $product->units()->create([
                 'nama' => trim($u['nama']),
                 'isi' => $u['isi'],
-                'harga_grosir' => ($grosir === null || $grosir === '') ? null : $grosir,
+                // harga grosir tingkat pertama, disimpan juga di kolom lama sebagai acuan cepat
+                'harga_grosir' => $tingkat ? $tingkat[0]['harga'] : null,
             ]);
             foreach ($u['prices'] as $p) {
                 $unit->prices()->create(['min_qty' => $p['min_qty'], 'harga' => $p['harga']]);
+            }
+            foreach ($tingkat as $g) {
+                $unit->grosirPrices()->create(['min_qty' => $g['min_qty'], 'harga' => $g['harga']]);
             }
         }
     }

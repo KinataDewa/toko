@@ -151,12 +151,12 @@
                                             <span class="font-semibold text-slate-900">{{ $rp($price->harga) }}</span>
                                         </span>
                                     @endforeach
-                                    @if ($unit->harga_grosir !== null)
+                                    @foreach ($unit->grosirPrices as $g)
                                         <span class="inline-flex items-center gap-1 rounded-lg bg-blue-50 px-2 py-1 text-xs ring-1 ring-blue-200">
-                                            <span class="font-medium text-blue-800">Grosir</span>
-                                            <span class="font-semibold text-blue-900">{{ $rp($unit->harga_grosir) }}</span>
+                                            <span class="font-medium text-blue-800">Grosir{{ $unit->grosirPrices->count() > 1 ? ' ' . $fmt($g->min_qty) . '+' : '' }}</span>
+                                            <span class="font-semibold text-blue-900">{{ $rp($g->harga) }}</span>
                                         </span>
-                                    @endif
+                                    @endforeach
                                 </div>
                             </div>
                         @endforeach

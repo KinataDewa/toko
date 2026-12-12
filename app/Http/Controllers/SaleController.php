@@ -63,7 +63,7 @@ class SaleController extends Controller
     public function create()
     {
         $products = Product::where('aktif', true)
-            ->with(['units' => fn ($q) => $q->orderBy('isi'), 'units.prices'])
+            ->with(['units' => fn ($q) => $q->orderBy('isi'), 'units.prices', 'units.grosirPrices'])
             ->orderBy('nama')
             ->get()
             ->map(function ($p) {
@@ -82,7 +82,11 @@ class SaleController extends Controller
                         'id' => $u->id,
                         'nama' => $u->nama,
                         'isi' => (float) $u->isi,
-                        'harga_grosir' => $u->harga_grosir !== null ? (float) $u->harga_grosir : null,
+                        'harga_grosir' => $u->grosirPrices->isNotEmpty() ? (float) $u->grosirPrices->first()->harga : null,
+                        'grosir' => $u->grosirPrices->map(fn ($g) => [
+                            'min_qty' => (float) $g->min_qty,
+                            'harga' => (float) $g->harga,
+                        ])->values(),                        
                         'prices' => $u->prices->map(fn ($pr) => [
                             'min_qty' => (float) $pr->min_qty,
                             'harga' => (float) $pr->harga,
@@ -174,8 +178,7 @@ class SaleController extends Controller
                 }
                 $product = $products[$pid];
 
-                $unit = ProductUnit::with('prices')->where('product_id', $pid)->find($line['unit_id']);
-                if (! $unit || $unit->prices->isEmpty()) {
+                $unit = ProductUnit::with(['prices', 'grosirPrices'])->where('product_id', $pid)->find($line['unit_id']);                if (! $unit || $unit->prices->isEmpty()) {
                     throw ValidationException::withMessages([
                         'items' => "Satuan atau harga untuk {$product->nama} belum diatur.",
                     ]);
@@ -193,10 +196,14 @@ class SaleController extends Controller
 
                 // harga grosir (kalau diminta dan satuan ini punya), selain itu harga bertingkat:
                 // pakai tingkat tertinggi yang sudah terpenuhi
-                $pakaiGrosir = $line['grosir'] && $unit->harga_grosir !== null;
+                $pakaiGrosir = $line['grosir'] && $unit->grosirPrices->isNotEmpty();
                 if ($pakaiGrosir) {
-                    $harga = (float) $unit->harga_grosir;
-                } else {
+                    $harga = (float) $unit->grosirPrices->first()->harga;
+                    foreach ($unit->grosirPrices as $g) {
+                        if ($jumlah + 0.0000001 >= (float) $g->min_qty) {
+                            $harga = (float) $g->harga;
+                        }
+                    }                } else {
                     $harga = (float) $unit->prices->first()->harga;
                     foreach ($unit->prices as $p) {
                         if ($jumlah + 0.0000001 >= (float) $p->min_qty) {
