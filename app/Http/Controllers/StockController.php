@@ -47,7 +47,9 @@ class StockController extends Controller
             'items.*.prices.*.*.min_qty' => 'required|numeric|min:0.001',
             'items.*.prices.*.*.harga' => 'required|numeric|min:0',
             'items.*.grosir' => 'nullable|array',
-            'items.*.grosir.*' => 'nullable|numeric|min:0',
+            'items.*.grosir.*' => 'nullable|array',
+            'items.*.grosir.*.*.min_qty' => 'required|numeric|min:0.001',
+            'items.*.grosir.*.*.harga' => 'nullable|numeric|min:0',
         ], [
             'items.required' => 'Tambahkan minimal satu barang.',
             'items.*.product_id.required' => 'Pilih produk di setiap baris.',
@@ -56,7 +58,7 @@ class StockController extends Controller
             'items.*.jumlah.gt' => 'Jumlah harus lebih dari 0.',
             'items.*.prices.*.*.harga.required' => 'Harga jual tidak boleh kosong.',
             'items.*.prices.*.*.harga.numeric' => 'Harga jual harus berupa angka.',
-            'items.*.grosir.*.numeric' => 'Harga grosir harus berupa angka.',
+            'items.*.grosir.*.*.harga.numeric' => 'Harga grosir harus berupa angka.',
         ]);
 
         DB::transaction(function () use ($data, $request) {
@@ -289,12 +291,12 @@ class StockController extends Controller
         }
     }
 
-    /** Ganti harga grosir satuan yang berubah saja. Kosong = hapus harga grosir. */
+    /** Ganti tingkat harga grosir satuan yang berubah saja. Harga kosong = tingkat itu dihapus. */
     private function applyGrosir(Product $product, array $grosir, int $i): void
     {
-        $units = ProductUnit::where('product_id', $product->id)->get()->keyBy('id');
+        $units = ProductUnit::with('grosirPrices')->where('product_id', $product->id)->get()->keyBy('id');
 
-        foreach ($grosir as $uid => $val) {
+        foreach ($grosir as $uid => $tiers) {
             $unit = $units[(int) $uid] ?? null;
             if (! $unit) {
                 throw ValidationException::withMessages([
@@ -302,14 +304,33 @@ class StockController extends Controller
                 ]);
             }
 
-            $baru = ($val === null || $val === '') ? null : round((float) $val, 2);
-            $lama = $unit->harga_grosir === null ? null : round((float) $unit->harga_grosir, 2);
+            $baru = collect($tiers)
+                ->filter(fn ($t) => isset($t['harga']) && $t['harga'] !== '')
+                ->map(fn ($t) => ['min_qty' => round((float) $t['min_qty'], 3), 'harga' => round((float) $t['harga'], 2)])
+                ->sortBy('min_qty')
+                ->values()
+                ->all();
 
-            if ($baru === $lama) {
-                continue;
+            if (count($baru) !== count(array_unique(array_column($baru, 'min_qty')))) {
+                throw ValidationException::withMessages([
+                    "items.$i.harga_beli" => "{$product->nama}: ada dua tingkat harga grosir {$unit->nama} dengan jumlah mulai yang sama.",
+                ]);
             }
 
-            $unit->update(['harga_grosir' => $baru]);
+            $lama = $unit->grosirPrices
+                ->map(fn ($g) => ['min_qty' => round((float) $g->min_qty, 3), 'harga' => round((float) $g->harga, 2)])
+                ->values()
+                ->all();
+
+            if ($baru == $lama) {
+                continue; // tidak ada perubahan harga grosir
+            }
+
+            $unit->grosirPrices()->delete();
+            foreach ($baru as $t) {
+                $unit->grosirPrices()->create($t);
+            }
+            $unit->update(['harga_grosir' => $baru ? $baru[0]['harga'] : null]);
         }
     }
 
@@ -321,7 +342,7 @@ class StockController extends Controller
         }
 
         $rp = fn ($n) => 'Rp' . number_format((float) $n, 0, ',', '.');
-        $units = ProductUnit::with('prices')->where('product_id', $product->id)->get();
+        $units = ProductUnit::with(['prices', 'grosirPrices'])->where('product_id', $product->id)->get();
 
         foreach ($units as $u) {
             $modal = $perDasar * (float) $u->isi;
@@ -337,11 +358,15 @@ class StockController extends Controller
                 }
             }
 
-            if ($u->harga_grosir !== null && (float) $u->harga_grosir + 0.0001 < $modal) {
-                throw ValidationException::withMessages([
-                    "items.$i.harga_beli" => "{$product->nama}: harga grosir {$u->nama} ({$rp($u->harga_grosir)}) lebih rendah dari modalnya ({$rp($modal)}). "
-                        . 'Naikkan harga grosirnya, atau cek harga beli yang diisi.',
-                ]);
+            if ($u->grosirPrices->isNotEmpty()) {
+                $termurahGrosir = (float) $u->grosirPrices->min('harga');
+
+                if ($termurahGrosir + 0.0001 < $modal) {
+                    throw ValidationException::withMessages([
+                        "items.$i.harga_beli" => "{$product->nama}: harga grosir {$u->nama} ({$rp($termurahGrosir)}) lebih rendah dari modalnya ({$rp($modal)}). "
+                            . 'Naikkan harga grosirnya, atau cek harga beli yang diisi.',
+                    ]);
+                }
             }
         }
     }
@@ -349,7 +374,7 @@ class StockController extends Controller
     private function productsForForm()
     {
         return Product::where('aktif', true)
-            ->with(['units' => fn ($q) => $q->orderBy('isi'), 'units.prices'])
+            ->with(['units' => fn ($q) => $q->orderBy('isi'), 'units.prices', 'units.grosirPrices'])
             ->orderBy('nama')
             ->get()
             ->map(fn ($p) => [
@@ -363,7 +388,11 @@ class StockController extends Controller
                     'id' => $u->id,
                     'nama' => $u->nama,
                     'isi' => (float) $u->isi,
-                    'harga_grosir' => $u->harga_grosir !== null ? (float) $u->harga_grosir : null,
+                    'harga_grosir' => $u->grosirPrices->isNotEmpty() ? (float) $u->grosirPrices->first()->harga : null,
+                    'grosir' => $u->grosirPrices->map(fn ($g) => [
+                        'min_qty' => (float) $g->min_qty,
+                        'harga' => (float) $g->harga,
+                    ])->values(),
                     'prices' => $u->prices->map(fn ($pr) => [
                         'min_qty' => (float) $pr->min_qty,
                         'harga' => (float) $pr->harga,

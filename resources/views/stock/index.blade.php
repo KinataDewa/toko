@@ -38,16 +38,18 @@
                     const p = this.products.find(x => String(x.id) === String(productId));
                     if (!p) { return []; }
                     return p.units.map(u => {
-                        let grosir = (u.harga_grosir === null || u.harga_grosir === undefined) ? '' : u.harga_grosir;
-                        if (oldGrosir && Object.prototype.hasOwnProperty.call(oldGrosir, u.id)) {
-                            const v = oldGrosir[u.id];
-                            grosir = (v === null || v === undefined) ? '' : v;
-                        }
+                        const dasarGrosir = (u.grosir && u.grosir.length) ? u.grosir : [{ min_qty: 1, harga: '' }];
                         return {
                             id: u.id,
                             nama: u.nama,
                             isi: u.isi,
-                            grosir: grosir,
+                            grosir: dasarGrosir.map((t, ti) => {
+                                let harga = t.harga;
+                                if (oldGrosir && oldGrosir[u.id] && oldGrosir[u.id][ti] && oldGrosir[u.id][ti].harga !== undefined) {
+                                    harga = oldGrosir[u.id][ti].harga;
+                                }
+                                return { min_qty: t.min_qty, harga: (harga === null || harga === undefined) ? '' : harga };
+                            }),
                             tiers: u.prices.map((t, ti) => ({
                                 min_qty: t.min_qty,
                                 harga: (old && old[u.id] && old[u.id][ti] && old[u.id][ti].harga !== undefined) ? old[u.id][ti].harga : t.harga,
@@ -96,8 +98,8 @@
                 },
                 rugi(r, u) { return this.modalUnit(r, u) > 0 && this.termurah(u) + 0.0001 < this.modalUnit(r, u); },
                 rugiGrosir(r, u) {
-                    if (u.grosir === '' || u.grosir === null) { return false; }
-                    return this.modalUnit(r, u) > 0 && Number(u.grosir) + 0.0001 < this.modalUnit(r, u);
+                    const m = this.modalUnit(r, u);
+                    return m > 0 && u.grosir.some(t => t.harga !== '' && t.harga !== null && Number(t.harga) + 0.0001 < m);
                 },
 
                 addRow() { this.rows.push(this.makeRow(null)); },
@@ -233,19 +235,25 @@
                                                         </div>
                                                     </template>
                                                     <p x-show="rugi(r, u)" class="mt-2 text-xs font-medium text-red-600">Harga jual lebih rendah dari modal.</p>
-
-                                                    {{-- Harga grosir --}}
-                                                    <div class="mt-3 flex items-center gap-2 border-t border-slate-100 pt-3">
-                                                        <span class="w-28 shrink-0 text-xs font-semibold text-blue-900">Harga grosir</span>
-                                                        <input type="number" step="any" min="0" inputmode="decimal" placeholder="kosong = tidak ada"
-                                                               :name="`items[${i}][grosir][${u.id}]`" x-model="u.grosir"
-                                                               class="block w-full rounded-xl border border-blue-200 bg-white px-3 py-2 text-sm shadow-sm focus:border-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-700/15">
+                                                    {{-- Harga grosir bertingkat --}}
+                                                    <div class="mt-3 border-t border-slate-100 pt-3">
+                                                        <div class="text-xs font-semibold text-blue-900">Harga grosir</div>
+                                                        <template x-for="(t, ti) in u.grosir" :key="ti">
+                                                            <div class="mt-2 flex items-center gap-2">
+                                                                <input type="hidden" :name="`items[${i}][grosir][${u.id}][${ti}][min_qty]`" :value="t.min_qty">
+                                                                <span class="w-28 shrink-0 text-xs text-slate-500" x-text="'mulai ' + fmt(t.min_qty) + ' ' + u.nama"></span>
+                                                                <input type="number" step="any" min="0" inputmode="decimal" placeholder="kosong = tidak ada"
+                                                                       :name="`items[${i}][grosir][${u.id}][${ti}][harga]`" x-model="t.harga"
+                                                                       class="block w-full rounded-xl border border-blue-200 bg-white px-3 py-2 text-sm shadow-sm focus:border-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-700/15">
+                                                            </div>
+                                                        </template>
+                                                        <p x-show="rugiGrosir(r, u)" class="mt-2 text-xs font-medium text-red-600">Harga grosir lebih rendah dari modal.</p>
                                                     </div>
                                                     <p x-show="rugiGrosir(r, u)" class="mt-2 text-xs font-medium text-red-600">Harga grosir lebih rendah dari modal.</p>
                                                 </div>
                                             </template>
                                         </div>
-                                        <p class="mt-2 text-xs text-slate-400">Menambah atau menghapus tingkat harga dilakukan di menu Produk → Edit.</p>
+                                        <p class="mt-2 text-xs text-slate-400">Menambah tingkat harga atau tingkat grosir baru dilakukan di menu Produk → Edit. Mengosongkan harga grosir menghapus tingkat itu.</p>
                                     </div>
                                 </div>
                             </div>
