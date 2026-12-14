@@ -10,8 +10,27 @@ use App\Http\Controllers\StockController;
 use App\Http\Controllers\UserController;
 use App\Http\Middleware\EnsureUserIsActive;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 
 Route::redirect('/', '/login');
+
+Route::get('/storage/{path}', function (string $path) {
+    $path = ltrim($path, '/');
+
+    if (
+        $path === ''
+        || str_contains($path, '..')
+        || str_contains($path, "\0")
+        || preg_match('#(^|/)\.#', $path)
+        || ! Storage::disk('public')->exists($path)
+    ) {
+        abort(404);
+    }
+
+    return Storage::disk('public')->response($path, null, [
+        'Cache-Control' => 'public, max-age=2592000',
+    ]);
+})->where('path', '.*')->withoutMiddleware('web')->name('storage.public');
 
 Route::get('/dashboard', function () {
     return view('dashboard');
