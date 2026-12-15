@@ -256,6 +256,17 @@ class StockController extends Controller
         return redirect()->route('stock.opname')->with('status', $pesan);
     }
 
+    public function destroyMovement(StockMovement $movement)
+    {
+        DB::transaction(function () use ($movement) {
+            $movement = StockMovement::lockForUpdate()->findOrFail($movement->id);
+            StockLot::where('stock_movement_id', $movement->id)->update(['stock_movement_id' => null]);
+            $movement->delete();
+        });
+
+        return back()->with('status', 'Catatan stok berhasil dihapus permanen.');
+    }
+
     /** Ganti tingkat harga satuan yang berubah saja (id satuan tetap). */
     private function applyPrices(Product $product, array $prices, int $i): void
     {

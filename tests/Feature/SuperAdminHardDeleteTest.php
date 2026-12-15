@@ -378,4 +378,49 @@ class SuperAdminHardDeleteTest extends TestCase
         $this->actingAs($kasir)->get(route('sales.edit', $sale))->assertNotFound();
         $this->actingAs($kasir)->put(route('sales.update', $sale), $payload)->assertNotFound();
     }
+
+    public function test_super_admin_can_hard_delete_stock_movement_log_without_changing_stock_or_lots(): void
+    {
+        $superAdmin = User::factory()->create(['role' => User::ROLE_SUPER_ADMIN]);
+        $owner = User::factory()->create(['role' => User::ROLE_OWNER]);
+        $kasir = User::factory()->create(['role' => User::ROLE_KASIR]);
+        [$product, $unit] = $this->createProductWithStock(stok: 10);
+
+        $this->actingAs($superAdmin)->post(route('stock.store'), [
+            'catatan' => 'Supplier A',
+            'items' => [
+                [
+                    'product_id' => $product->id,
+                    'unit_id' => $unit->id,
+                    'jumlah' => 5,
+                    'harga_beli' => 10000,
+                ],
+            ],
+        ])->assertRedirect(route('stock.index'));
+
+        $movement = StockMovement::where('tipe', 'masuk')->latest('id')->firstOrFail();
+        $lot = StockLot::where('stock_movement_id', $movement->id)->firstOrFail();
+
+        $this->assertEquals(15.0, (float) $product->fresh()->stok);
+        $this->assertEquals(5.0, (float) $lot->fresh()->qty_sisa);
+
+        // Owner and kasir get 404 (hidden) and owner does not see the delete endpoint in /stok
+        $this->actingAs($owner)->get(route('stock.index'))
+            ->assertOk()
+            ->assertDontSee(route('stock.movements.destroy', $movement));
+        $this->actingAs($owner)->delete(route('stock.movements.destroy', $movement))->assertNotFound();
+        $this->actingAs($kasir)->delete(route('stock.movements.destroy', $movement))->assertNotFound();
+
+        // Super admin deletes the stock log without modifying stock or active lots
+        $this->actingAs($superAdmin)
+            ->from(route('stock.index'))
+            ->delete(route('stock.movements.destroy', $movement))
+            ->assertRedirect(route('stock.index'))
+            ->assertSessionHas('status');
+
+        $this->assertDatabaseMissing('stock_movements', ['id' => $movement->id]);
+        $this->assertNull($lot->fresh()->stock_movement_id);
+        $this->assertEquals(15.0, (float) $product->fresh()->stok);
+        $this->assertEquals(5.0, (float) $lot->fresh()->qty_sisa);
+    }
 }
