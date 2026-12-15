@@ -76,7 +76,7 @@ class SuperAdminHardDeleteTest extends TestCase
         return Sale::latest('id')->firstOrFail();
     }
 
-    public function test_super_admin_can_hard_delete_completed_sale_and_restores_stock_and_lots(): void
+    public function test_super_admin_can_hard_delete_completed_sale_without_restoring_stock_or_lots(): void
     {
         $superAdmin = User::factory()->create(['role' => User::ROLE_SUPER_ADMIN]);
         [$product, $unit, $lot] = $this->createProductWithStock(stok: 10);
@@ -97,8 +97,8 @@ class SuperAdminHardDeleteTest extends TestCase
         $this->assertDatabaseMissing('sales', ['id' => $sale->id]);
         $this->assertDatabaseMissing('sale_items', ['sale_id' => $sale->id]);
         $this->assertDatabaseMissing('stock_movements', ['catatan' => $sale->invoice]);
-        $this->assertEquals(10.0, (float) $product->fresh()->stok);
-        $this->assertEquals(10.0, (float) $lot->fresh()->qty_sisa);
+        $this->assertEquals(7.0, (float) $product->fresh()->stok);
+        $this->assertEquals(7.0, (float) $lot->fresh()->qty_sisa);
     }
 
     public function test_super_admin_hard_deleting_already_cancelled_sale_does_not_double_restore_stock(): void

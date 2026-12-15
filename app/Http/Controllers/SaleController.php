@@ -715,7 +715,7 @@ class SaleController extends Controller
         $invoice = $sale->invoice;
 
         DB::transaction(function () use ($sale, &$invoice) {
-            $sale = Sale::lockForUpdate()->with('items')->findOrFail($sale->id);
+            $sale = Sale::lockForUpdate()->findOrFail($sale->id);
             $invoice = $sale->invoice;
 
             // kasbon yang masih punya cicilan aktif tidak boleh langsung dihapus permanen
@@ -725,30 +725,7 @@ class SaleController extends Controller
                 ]);
             }
 
-            // jika transaksi masih selesai (belum dibatalkan), kembalikan stok & lot FIFO terlebih dahulu
-            if ($sale->status === 'selesai') {
-                foreach ($sale->items as $item) {
-                    $product = Product::lockForUpdate()->find($item->product_id);
-                    if (! $product) {
-                        continue;
-                    }
-
-                    $qty = (float) $item->qty_dasar;
-                    $product->update(['stok' => round((float) $product->stok + $qty, 3)]);
-
-                    $bagian = DB::table('sale_item_lots')->where('sale_item_id', $item->id)->get();
-                    if ($bagian->isEmpty()) {
-                        $bagian = collect([(object) [
-                            'stock_lot_id' => null,
-                            'qty' => $qty,
-                            'harga_beli' => (float) $item->harga_beli,
-                        ]]);
-                    }
-                    LotService::kembalikan($product->id, $bagian);
-                }
-            }
-
-            // bersihkan log pergerakan stok terkait invoice ini
+            // bersihkan log pergerakan stok terkait invoice ini (stok produk & lot tidak dikembalikan)
             StockMovement::whereIn('tipe', ['keluar', 'batal'])
                 ->whereIn('catatan', [$sale->invoice, 'Batal ' . $sale->invoice])
                 ->delete();
