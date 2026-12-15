@@ -96,6 +96,7 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
         Route::get('/riwayat/{sale}/edit', [SaleController::class, 'edit'])->name('sales.edit');
         Route::put('/riwayat/{sale}', [SaleController::class, 'update'])->name('sales.update');
         Route::delete('/riwayat/{sale}', [SaleController::class, 'destroy'])->name('sales.destroy');
+        Route::delete('/stok/riwayat/{movement}', [StockController::class, 'destroyMovement'])->name('stock.movements.destroy');
     });
 });
 

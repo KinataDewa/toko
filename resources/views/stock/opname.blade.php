@@ -2,6 +2,7 @@
     $input = 'block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm shadow-sm placeholder:text-slate-400 focus:border-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-700/15';
     $label = 'mb-1 block text-sm font-medium text-slate-700';
     $fmt = fn ($n) => rtrim(rtrim(number_format((float) $n, 3, ',', '.'), '0'), ',');
+    $isSuperAdmin = auth()->user()->isSuperAdmin();
 @endphp
 
 <x-app-layout>
@@ -233,6 +234,9 @@
                                 <th class="px-4 py-3">Selisih</th>
                                 <th class="px-4 py-3">Stok setelah</th>
                                 <th class="px-4 py-3">Oleh</th>
+                                @if ($isSuperAdmin)
+                                    <th class="px-4 py-3 text-right">Aksi</th>
+                                @endif
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
@@ -250,9 +254,19 @@
                                     </td>
                                     <td class="whitespace-nowrap px-4 py-3">{{ $fmt($m->stok_sesudah) }} {{ $m->product->satuan_dasar }}</td>
                                     <td class="whitespace-nowrap px-4 py-3 text-slate-500">{{ $m->user?->name ?? '-' }}</td>
+                                    @if ($isSuperAdmin)
+                                        <td class="whitespace-nowrap px-4 py-3 text-right">
+                                            <form method="POST" action="{{ route('stock.movements.destroy', $m) }}" class="inline"
+                                                  onsubmit="return confirm('HAPUS PERMANEN catatan koreksi ini? Stok barang dan lot TIDAK akan berubah.');">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button type="submit" class="rounded-lg px-3 py-1.5 text-sm font-semibold text-red-700 hover:bg-red-100">Hapus</button>
+                                            </form>
+                                        </td>
+                                    @endif
                                 </tr>
                             @empty
-                                <tr><td colspan="5" class="px-4 py-10 text-center text-slate-500">Belum ada koreksi stok.</td></tr>
+                                <tr><td colspan="{{ $isSuperAdmin ? 6 : 5 }}" class="px-4 py-10 text-center text-slate-500">Belum ada koreksi stok.</td></tr>
                             @endforelse
                         </tbody>
                     </table>

@@ -143,7 +143,7 @@
                             @if ($isSuperAdmin)
                                 <a href="{{ route('sales.edit', $s) }}" class="rounded-lg px-3 py-1.5 text-sm font-medium text-purple-700 hover:bg-purple-50">Edit</a>
                                 <form method="POST" action="{{ route('sales.destroy', $s) }}"
-                                      onsubmit="return confirm('HAPUS PERMANEN transaksi {{ $s->invoice }}?{{ $batal ? '' : ' Stok barang akan dikembalikan.' }} Data tidak bisa dipulihkan.');">
+                                      onsubmit="return confirm('HAPUS PERMANEN transaksi {{ $s->invoice }}? Stok barang TIDAK akan dikembalikan. Data tidak bisa dipulihkan.');">
                                     @csrf
                                     @method('DELETE')
                                     <button type="submit" class="rounded-lg px-3 py-1.5 text-sm font-semibold text-red-700 hover:bg-red-100">Hapus</button>
@@ -214,7 +214,7 @@
                                 @if ($isSuperAdmin)
                                     <a href="{{ route('sales.edit', $s) }}" class="rounded-lg px-3 py-1.5 text-sm font-medium text-purple-700 hover:bg-purple-50">Edit</a>
                                     <form method="POST" action="{{ route('sales.destroy', $s) }}" class="inline"
-                                          onsubmit="return confirm('HAPUS PERMANEN transaksi {{ $s->invoice }}?{{ $batal ? '' : ' Stok barang akan dikembalikan.' }} Data tidak bisa dipulihkan.');">
+                                          onsubmit="return confirm('HAPUS PERMANEN transaksi {{ $s->invoice }}? Stok barang TIDAK akan dikembalikan. Data tidak bisa dipulihkan.');">
                                         @csrf
                                         @method('DELETE')
                                         <button type="submit" class="rounded-lg px-3 py-1.5 text-sm font-semibold text-red-700 hover:bg-red-100">Hapus</button>
