@@ -47,12 +47,15 @@
             <div>
                 <label for="role" class="{{ $label }}">Peran</label>
                 @if ($self)
-                    <input type="hidden" name="role" value="owner">
-                    <div class="mt-1 rounded-xl bg-slate-100 px-3.5 py-2.5 text-sm text-slate-600">Pemilik (tidak bisa diubah untuk akunmu sendiri)</div>
+                    <input type="hidden" name="role" value="{{ $user->role }}">
+                    <div class="mt-1 rounded-xl bg-slate-100 px-3.5 py-2.5 text-sm text-slate-600">{{ $user->roleLabel() }} (tidak bisa diubah untuk akunmu sendiri)</div>
                 @else
                     <select id="role" name="role" class="{{ $input }}">
                         <option value="kasir" @selected(old('role', $user?->role ?? 'kasir') === 'kasir')>Kasir (kasir, produk, riwayat)</option>
                         <option value="owner" @selected(old('role', $user?->role) === 'owner')>Pemilik (semua fitur)</option>
+                        @if (auth()->user()->isSuperAdmin())
+                            <option value="super_admin" @selected(old('role', $user?->role) === 'super_admin')>Super Admin (semua fitur + edit &amp; hapus permanen transaksi)</option>
+                        @endif
                     </select>
                 @endif
             </div>

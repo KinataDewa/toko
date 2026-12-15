@@ -1,6 +1,6 @@
 <x-app-layout>
     @php
-        $isOwner = auth()->user()->role === 'owner';
+        $isOwner = auth()->user()->isOwnerOrAbove();
         $rp = fn ($n) => 'Rp' . number_format((float) $n, 0, ',', '.');
 
         // 2,500 -> "2,5" ; 10,000 -> "10"

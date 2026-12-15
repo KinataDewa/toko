@@ -27,31 +27,32 @@
 </head>
 @php
     $user = auth()->user();
-    $isOwner = $user->role === 'owner';
+    $isOwner = $user->isOwnerOrAbove();
+    $roleLabel = $user->roleLabel();
     $namaToko = config('toko.nama', config('app.name', 'Toko'));
     $hariNama = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 
     $groups = [
         'Utama' => [
-            ['label' => 'Dashboard', 'route' => 'dashboard', 'match' => ['dashboard'], 'roles' => ['owner', 'kasir'],
+            ['label' => 'Dashboard', 'route' => 'dashboard', 'match' => ['dashboard'], 'roles' => ['super_admin', 'owner', 'kasir'],
              'icon' => 'M3 12l9-9 9 9M5 10v10h5v-6h4v6h5V10'],
-            ['label' => 'Kasir', 'route' => 'sales.create', 'match' => ['sales.create', 'sales.store', 'sales.receipt'], 'roles' => ['owner', 'kasir'],
+            ['label' => 'Kasir', 'route' => 'sales.create', 'match' => ['sales.create', 'sales.store', 'sales.receipt'], 'roles' => ['super_admin', 'owner', 'kasir'],
              'icon' => 'M3 3h18v4H3zM5 7v14h14V7M9 11h6'],
-            ['label' => 'Produk', 'route' => 'products.index', 'match' => ['products.*'], 'roles' => ['owner', 'kasir'],
+            ['label' => 'Produk', 'route' => 'products.index', 'match' => ['products.*'], 'roles' => ['super_admin', 'owner', 'kasir'],
              'icon' => 'M20 7l-8-4-8 4v10l8 4 8-4zM4 7l8 4 8-4M12 11v10'],
-            ['label' => 'Riwayat', 'route' => 'sales.index', 'match' => ['sales.index', 'sales.cancel'], 'roles' => ['owner', 'kasir'],
+            ['label' => 'Riwayat', 'route' => 'sales.index', 'match' => ['sales.index', 'sales.cancel', 'sales.edit', 'sales.update', 'sales.destroy'], 'roles' => ['super_admin', 'owner', 'kasir'],
              'icon' => 'M12 8v4l3 2M21 12a9 9 0 11-18 0 9 9 0 0118 0z'],
-            ['label' => 'Pelanggan', 'route' => 'customers.index', 'match' => ['customers.*'], 'roles' => ['owner', 'kasir'],
+            ['label' => 'Pelanggan', 'route' => 'customers.index', 'match' => ['customers.*'], 'roles' => ['super_admin', 'owner', 'kasir'],
              'icon' => 'M17 20h5v-2a3 3 0 00-5.36-1.86M17 20H7m10 0v-2c0-.66-.13-1.28-.36-1.86M7 20H2v-2a3 3 0 015.36-1.86M7 20v-2c0-.66.13-1.28.36-1.86m0 0a5 5 0 019.28 0M15 7a3 3 0 11-6 0 3 3 0 016 0z'],
         ],
         'Kelola' => [
-            ['label' => 'Stok Masuk', 'route' => 'stock.index', 'match' => ['stock.index', 'stock.store'], 'roles' => ['owner'],
+            ['label' => 'Stok Masuk', 'route' => 'stock.index', 'match' => ['stock.index', 'stock.store'], 'roles' => ['super_admin', 'owner'],
              'icon' => 'M12 5v14M5 12h14'],
-            ['label' => 'Koreksi Stok', 'route' => 'stock.opname', 'match' => ['stock.opname', 'stock.adjust'], 'roles' => ['owner'],
+            ['label' => 'Koreksi Stok', 'route' => 'stock.opname', 'match' => ['stock.opname', 'stock.adjust'], 'roles' => ['super_admin', 'owner'],
              'icon' => 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2M9 14l2 2 4-4'],
-            ['label' => 'Laporan', 'route' => 'reports.index', 'match' => ['reports.*'], 'roles' => ['owner'],
+            ['label' => 'Laporan', 'route' => 'reports.index', 'match' => ['reports.*'], 'roles' => ['super_admin', 'owner'],
              'icon' => 'M4 20V10M10 20V4M16 20v-8M22 20H2'],
-            ['label' => 'Pengguna', 'route' => 'users.index', 'match' => ['users.*'], 'roles' => ['owner'],
+            ['label' => 'Pengguna', 'route' => 'users.index', 'match' => ['users.*'], 'roles' => ['super_admin', 'owner'],
              'icon' => 'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z'],
         ],
     ];
@@ -110,7 +111,7 @@
                 </span>
                 <div class="min-w-0 text-xs">
                     <div class="truncate font-medium text-slate-800">{{ $user->name }}</div>
-                    <div class="text-slate-400">Masuk sebagai {{ $isOwner ? 'Pemilik' : 'Kasir' }}</div>
+                    <div class="text-slate-400">Masuk sebagai {{ $roleLabel }}</div>
                 </div>
             </div>
         </div>
@@ -137,7 +138,7 @@
                         </span>
                         <span class="hidden text-left sm:block">
                             <span class="block text-sm font-medium leading-tight text-slate-900">{{ $user->name }}</span>
-                            <span class="block text-xs text-slate-500">{{ $isOwner ? 'Pemilik' : 'Kasir' }}</span>
+                            <span class="block text-xs text-slate-500">{{ $roleLabel }}</span>
                         </span>
                         <svg class="hidden h-4 w-4 text-slate-400 sm:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/></svg>
                     </button>

@@ -58,8 +58,8 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
     Route::get('/pelanggan/{customer}', [CustomerController::class, 'show'])->whereNumber('customer')->name('customers.show');
     Route::post('/pelanggan/{customer}/bayar', [CustomerController::class, 'pay'])->whereNumber('customer')->name('customers.pay');
     
-    // Hanya pemilik
-    Route::middleware('role:owner')->group(function () {
+    // Hanya pemilik & super admin
+    Route::middleware('role:owner,super_admin')->group(function () {
          Route::get('/pelanggan/tambah', [CustomerController::class, 'create'])->name('customers.create');
         Route::post('/pelanggan', [CustomerController::class, 'store'])->name('customers.store');
         Route::get('/pelanggan/{customer}/edit', [CustomerController::class, 'edit'])->whereNumber('customer')->name('customers.edit');
@@ -89,6 +89,13 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
         Route::get('/pengguna/{user}/edit', [UserController::class, 'edit'])->name('users.edit');
         Route::put('/pengguna/{user}', [UserController::class, 'update'])->name('users.update');
         Route::patch('/pengguna/{user}/aktif', [UserController::class, 'toggle'])->name('users.toggle');
+    });
+
+    // Hanya super admin
+    Route::middleware('role:super_admin')->group(function () {
+        Route::get('/riwayat/{sale}/edit', [SaleController::class, 'edit'])->name('sales.edit');
+        Route::put('/riwayat/{sale}', [SaleController::class, 'update'])->name('sales.update');
+        Route::delete('/riwayat/{sale}', [SaleController::class, 'destroy'])->name('sales.destroy');
     });
 });
 

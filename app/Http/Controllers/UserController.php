@@ -21,10 +21,12 @@ class UserController extends Controller
         'password.confirmed' => 'Konfirmasi password tidak sama.',
     ];
 
-    public function index()
+    public function index(Request $request)
     {
-        $users = User::orderByDesc('is_active')
-            ->orderBy('role')
+        $users = User::query()
+            ->when(! $request->user()->isSuperAdmin(), fn ($q) => $q->where('role', '!=', User::ROLE_SUPER_ADMIN))
+            ->orderByDesc('is_active')
+            ->orderByRaw("CASE role WHEN 'super_admin' THEN 0 WHEN 'owner' THEN 1 ELSE 2 END")
             ->orderBy('name')
             ->get();
 
@@ -38,10 +40,12 @@ class UserController extends Controller
 
     public function store(Request $request)
     {
+        $allowedRoles = $this->allowedRoles($request);
+
         $data = $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|email|max:255|unique:users,email',
-            'role' => 'required|in:owner,kasir',
+            'role' => ['required', Rule::in($allowedRoles)],
             'password' => 'required|string|min:8|confirmed',
         ], self::MESSAGES);
 
@@ -56,24 +60,29 @@ class UserController extends Controller
         return redirect()->route('users.index')->with('status', 'Pengguna berhasil ditambahkan.');
     }
 
-    public function edit(User $user)
+    public function edit(Request $request, User $user)
     {
+        $this->ensureCanManage($request, $user);
+
         return view('users.form', compact('user'));
     }
 
     public function update(Request $request, User $user)
     {
+        $this->ensureCanManage($request, $user);
+        $allowedRoles = $this->allowedRoles($request);
+
         $data = $request->validate([
             'name' => 'required|string|max:255',
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
-            'role' => 'required|in:owner,kasir',
+            'role' => ['required', Rule::in($allowedRoles)],
             'password' => 'nullable|string|min:8|confirmed',
         ], self::MESSAGES);
 
-        // pemilik tidak boleh menurunkan perannya sendiri (supaya toko selalu punya pemilik)
-        if ($user->id === $request->user()->id && $data['role'] !== 'owner') {
+        // tidak boleh mengubah peran akun sendiri (supaya akses admin/pemilik tidak hilang)
+        if ($user->id === $request->user()->id && $data['role'] !== $user->role) {
             throw ValidationException::withMessages([
-                'role' => 'Kamu tidak bisa menurunkan perananmu sendiri.',
+                'role' => 'Kamu tidak bisa mengubah perananmu sendiri.',
             ]);
         }
 
@@ -93,6 +102,8 @@ class UserController extends Controller
 
     public function toggle(Request $request, User $user)
     {
+        $this->ensureCanManage($request, $user);
+
         if ($user->id === $request->user()->id) {
             return back()->withErrors(['user' => 'Kamu tidak bisa menonaktifkan akunmu sendiri.']);
         }
@@ -100,5 +111,20 @@ class UserController extends Controller
         $user->forceFill(['is_active' => ! $user->is_active])->save();
 
         return back()->with('status', $user->is_active ? 'Akun diaktifkan kembali.' : 'Akun dinonaktifkan.');
+    }
+
+    /** @return list<string> */
+    private function allowedRoles(Request $request): array
+    {
+        return $request->user()->isSuperAdmin()
+            ? [User::ROLE_SUPER_ADMIN, User::ROLE_OWNER, User::ROLE_KASIR]
+            : [User::ROLE_OWNER, User::ROLE_KASIR];
+    }
+
+    private function ensureCanManage(Request $request, User $target): void
+    {
+        if ($target->isSuperAdmin() && ! $request->user()->isSuperAdmin()) {
+            abort(404);
+        }
     }
 }

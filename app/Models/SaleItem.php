@@ -8,7 +8,11 @@ class SaleItem extends Model
 {
     protected $fillable = [
         'sale_id', 'product_id', 'nama', 'satuan', 'isi',
-        'jumlah', 'qty_dasar', 'harga', 'harga_beli', 'modal', 'subtotal',
+        'jumlah', 'qty_dasar', 'harga', 'grosir', 'harga_beli', 'modal', 'subtotal',
+    ];
+
+    protected $casts = [
+        'grosir' => 'boolean',
     ];
 
     public function sale()
