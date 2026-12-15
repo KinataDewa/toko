@@ -525,45 +525,20 @@ class SaleController extends Controller
 
             $isSelesai = $sale->status === 'selesai';
 
-            // 1. Jika transaksi masih selesai, kembalikan stok & lot FIFO lama terlebih dahulu
-            if ($isSelesai) {
-                foreach ($sale->items as $oldItem) {
-                    $oldProduct = Product::lockForUpdate()->find($oldItem->product_id);
-                    if (! $oldProduct) {
-                        continue;
-                    }
+            // simpan acuan harga beli lama per produk (agar perhitungan modal/laba tetap akurat tanpa mengubah stok atau lot)
+            $oldHargaBeli = $sale->items
+                ->groupBy('product_id')
+                ->map(fn ($rows) => (float) $rows->first()->harga_beli);
 
-                    $oldQty = (float) $oldItem->qty_dasar;
-                    $oldProduct->update(['stok' => round((float) $oldProduct->stok + $oldQty, 3)]);
-
-                    $bagian = DB::table('sale_item_lots')->where('sale_item_id', $oldItem->id)->get();
-                    if ($bagian->isEmpty()) {
-                        $bagian = collect([(object) [
-                            'stock_lot_id' => null,
-                            'qty' => $oldQty,
-                            'harga_beli' => (float) $oldItem->harga_beli,
-                        ]]);
-                    }
-                    LotService::kembalikan($oldProduct->id, $bagian);
-                }
-
-                StockMovement::where('tipe', 'keluar')
-                    ->where('catatan', $sale->invoice)
-                    ->delete();
-            }
-
-            // 2. Siapkan item baru & validasi aturan produk
+            // 1. Siapkan item baru & validasi aturan produk (stok barang & lot FIFO tidak diubah)
             $products = [];
-            $stok = [];
             $prepared = [];
             $total = 0.0;
 
             foreach ($data['items'] as $i => $row) {
                 $pid = (int) $row['product_id'];
                 if (! isset($products[$pid])) {
-                    $product = Product::lockForUpdate()->findOrFail($pid);
-                    $products[$pid] = $product;
-                    $stok[$pid] = (float) $product->stok;
+                    $products[$pid] = Product::findOrFail($pid);
                 }
                 $product = $products[$pid];
 
@@ -579,12 +554,11 @@ class SaleController extends Controller
                 }
 
                 $subtotal = (float) round($harga * $jumlah);
-                $sebelum = $stok[$pid];
-                $sesudah = $isSelesai ? round($sebelum - $qtyDasar, 3) : $sebelum;
-                if ($isSelesai) {
-                    $stok[$pid] = $sesudah;
-                }
                 $total += $subtotal;
+
+                $hargaBeliDasar = $oldHargaBeli->has($pid) && $oldHargaBeli[$pid] > 0
+                    ? $oldHargaBeli[$pid]
+                    : (float) $product->harga_beli;
 
                 $prepared[] = [
                     'product' => $product,
@@ -593,14 +567,14 @@ class SaleController extends Controller
                     'jumlah' => $jumlah,
                     'qty_dasar' => $qtyDasar,
                     'harga' => $harga,
+                    'harga_beli' => round($hargaBeliDasar, 2),
+                    'modal' => round($qtyDasar * $hargaBeliDasar, 4),
                     'grosir' => (bool) (int) ($row['grosir'] ?? 0),
                     'subtotal' => $subtotal,
-                    'sebelum' => $sebelum,
-                    'sesudah' => $sesudah,
                 ];
             }
 
-            // 3. Hitung pembayaran
+            // 2. Hitung pembayaran
             $bayar = isset($data['bayar']) ? (float) $data['bayar'] : 0.0;
             $kembalian = 0.0;
             $piutang = 0.0;
@@ -625,24 +599,17 @@ class SaleController extends Controller
                 $bayar = $total;
             }
 
-            // 4. Hapus item lama & simpan item baru
+            // 3. Hapus item lama & simpan item baru (tanpa mengubah stok produk maupun lot FIFO)
             $sale->items()->delete();
 
-            foreach ($prepared as $row) {
-                if ($isSelesai) {
-                    $ambil = LotService::keluar(
-                        $row['product']->id,
-                        $row['qty_dasar'],
-                        (float) $row['product']->harga_beli
-                    );
-                    $modal = $ambil['modal'];
-                    $bagian = $ambil['bagian'];
-                } else {
-                    $modal = round($row['qty_dasar'] * (float) $row['product']->harga_beli, 4);
-                    $bagian = [];
-                }
+            if ($isSelesai) {
+                StockMovement::where('tipe', 'keluar')
+                    ->where('catatan', $sale->invoice)
+                    ->delete();
+            }
 
-                $item = $sale->items()->create([
+            foreach ($prepared as $row) {
+                $sale->items()->create([
                     'product_id' => $row['product']->id,
                     'nama' => $row['product']->nama,
                     'satuan' => $row['satuan'],
@@ -651,21 +618,13 @@ class SaleController extends Controller
                     'qty_dasar' => $row['qty_dasar'],
                     'harga' => $row['harga'],
                     'grosir' => $row['grosir'],
-                    'harga_beli' => $row['qty_dasar'] > 0 ? round($modal / $row['qty_dasar'], 2) : 0,
-                    'modal' => $modal,
+                    'harga_beli' => $row['harga_beli'],
+                    'modal' => $row['modal'],
                     'subtotal' => $row['subtotal'],
                 ]);
 
-                foreach ($bagian as $b) {
-                    DB::table('sale_item_lots')->insert([
-                        'sale_item_id' => $item->id,
-                        'stock_lot_id' => $b['stock_lot_id'],
-                        'qty' => $b['qty'],
-                        'harga_beli' => $b['harga_beli'],
-                    ]);
-                }
-
                 if ($isSelesai) {
+                    $stokSekarang = (float) $row['product']->stok;
                     $movement = new StockMovement([
                         'product_id' => $row['product']->id,
                         'user_id' => $sale->user_id ?? $request->user()->id,
@@ -674,19 +633,13 @@ class SaleController extends Controller
                         'satuan' => $row['satuan'],
                         'isi' => $row['isi'],
                         'qty' => -$row['qty_dasar'],
-                        'stok_sebelum' => $row['sebelum'],
-                        'stok_sesudah' => $row['sesudah'],
+                        'stok_sebelum' => round($stokSekarang + $row['qty_dasar'], 3),
+                        'stok_sesudah' => $stokSekarang,
                         'harga_beli' => null,
                         'catatan' => $sale->invoice,
                     ]);
                     $movement->created_at = $waktu;
                     $movement->save();
-                }
-            }
-
-            if ($isSelesai) {
-                foreach ($products as $pid => $product) {
-                    $product->update(['stok' => $stok[$pid]]);
                 }
             }
 

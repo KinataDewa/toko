@@ -1,6 +1,7 @@
 <x-app-layout>
     @php
         $isOwner = auth()->user()->isOwnerOrAbove();
+        $isSuperAdmin = auth()->user()->isSuperAdmin();
         $rp = fn ($n) => 'Rp' . number_format((float) $n, 0, ',', '.');
 
         // 2,500 -> "2,5" ; 10,000 -> "10"
@@ -48,6 +49,12 @@
         </div>
     @endif
 
+    @if (session('error'))
+        <div class="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+            {{ session('error') }}
+        </div>
+    @endif
+
     {{-- Tab + pencarian --}}
     <div class="mb-4 flex flex-wrap items-center gap-3">
         @if ($isOwner)
@@ -90,6 +97,8 @@
                 @php
                     $menipis = $p->aktif && (float) $p->stok <= (float) $p->stok_minimum;
                     $punyaSatuanBesar = $p->units->contains(fn ($u) => (float) $u->isi > 1);
+                    $punyaRiwayat = $p->sale_items_count > 0 || $p->stock_movements_count > 0 || $p->stock_lots_count > 0;
+                    $bisaHapus = ! $punyaRiwayat || ($isSuperAdmin && $p->sale_items_count === 0);
                 @endphp
                 <div class="flex flex-col rounded-2xl border bg-white p-4 shadow-sm {{ $menipis ? 'border-red-200' : 'border-slate-200' }} {{ $p->aktif ? '' : 'opacity-75' }}">
                     {{-- Foto + nama + stok --}}
@@ -176,10 +185,21 @@
                                     @csrf
                                     @method('PATCH')
                                     <button type="submit"
-                                            class="rounded-lg px-3 py-1.5 text-sm font-medium {{ $p->aktif ? 'text-red-600 hover:bg-red-50' : 'text-emerald-600 hover:bg-emerald-50' }}">
+                                            class="rounded-lg px-3 py-1.5 text-sm font-medium {{ $p->aktif ? 'text-amber-700 hover:bg-amber-50' : 'text-emerald-600 hover:bg-emerald-50' }}">
                                         {{ $p->aktif ? 'Nonaktifkan' : 'Aktifkan' }}
                                     </button>
                                 </form>
+                                @if ($bisaHapus)
+                                    <form method="POST" action="{{ route('products.destroy', $p) }}"
+                                          onsubmit="return confirm('Hapus permanen produk {{ e($p->nama) }}? Tindakan ini tidak bisa dibatalkan.')">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit"
+                                                class="rounded-lg px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-50">
+                                            Hapus
+                                        </button>
+                                    </form>
+                                @endif
                             </div>
                         </div>
                     @endif

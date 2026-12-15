@@ -34,19 +34,13 @@
             @endif
         </div>
         <p class="mt-0.5 text-sm text-slate-500">
-            Khusus Super Admin. Perubahan pada transaksi selesai otomatis menyesuaikan stok barang, lot modal (FIFO), dan laporan.
+            Khusus Super Admin. Perubahan hanya memperbarui catatan transaksi, laporan, dan piutang tanpa mengubah stok barang atau lot.
         </p>
     </x-slot>
 
     @if ($hasActiveInstallments)
         <div class="mb-5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
             Transaksi kasbon ini sudah memiliki cicilan aktif. Batalkan pembayaran cicilannya terlebih dahulu di halaman pelanggan sebelum menyimpan perubahan.
-        </div>
-    @endif
-
-    @if ($sale->status === 'batal')
-        <div class="mb-5 rounded-xl border border-slate-300 bg-slate-100 px-4 py-3 text-sm text-slate-700">
-            Transaksi ini berstatus <strong>Batal</strong> (stok sudah dikembalikan saat pembatalan). Perubahan di sini hanya memperbarui catatan log tanpa mengubah stok.
         </div>
     @endif
 

@@ -11,4 +11,10 @@ class Product extends Model
     protected $casts = ['boleh_desimal' => 'boolean', 'aktif' => 'boolean'];
 
     public function units() { return $this->hasMany(ProductUnit::class); }
+
+    public function saleItems() { return $this->hasMany(SaleItem::class); }
+
+    public function stockMovements() { return $this->hasMany(StockMovement::class); }
+
+    public function stockLots() { return $this->hasMany(StockLot::class); }
 }
