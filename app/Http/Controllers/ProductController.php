@@ -17,6 +17,7 @@ class ProductController extends Controller
         $arsip = $request->boolean('arsip') && $request->user()->isOwnerOrAbove();
 
         $products = Product::with(['units' => fn ($q) => $q->orderBy('isi'), 'units.prices', 'units.grosirPrices'])
+            ->withCount(['saleItems', 'stockMovements', 'stockLots'])
             ->where('aktif', ! $arsip)
             ->when($request->q, function ($query, $s) {
                 $query->where(function ($w) use ($s) {
@@ -135,6 +136,41 @@ class ProductController extends Controller
         $product->update(['aktif' => ! $product->aktif]);
 
         return back()->with('status', $product->aktif ? 'Produk diaktifkan kembali.' : 'Produk dinonaktifkan.');
+    }
+
+    public function destroy(Request $request, Product $product)
+    {
+        $hasSales = $product->saleItems()->exists();
+        $hasStockHistory = $product->stockMovements()->exists() || $product->stockLots()->exists();
+
+        if ($hasSales) {
+            return back()->with(
+                'error',
+                $request->user()->isSuperAdmin()
+                    ? 'Produk ini masih tercatat di riwayat transaksi. Hapus transaksinya dulu di Riwayat sebelum menghapus produk.'
+                    : 'Produk ini sudah punya riwayat transaksi, jadi tidak bisa dihapus. Nonaktifkan saja.'
+            );
+        }
+
+        if ($hasStockHistory && ! $request->user()->isSuperAdmin()) {
+            return back()->with('error', 'Produk ini sudah punya riwayat stok, jadi tidak bisa dihapus. Nonaktifkan saja.');
+        }
+
+        $nama = $product->nama;
+        $gambar = $product->gambar;
+
+        DB::transaction(function () use ($product, $hasStockHistory) {
+            if ($hasStockHistory) {
+                $product->stockLots()->delete();
+                $product->stockMovements()->delete();
+            }
+
+            $product->delete();
+        });
+
+        ImageService::hapus($gambar);
+
+        return back()->with('status', "Produk {$nama} berhasil dihapus.");
     }
 
     private function rules(?Product $product = null): array

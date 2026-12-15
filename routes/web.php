@@ -73,6 +73,7 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
         Route::get('/produk/{product}/edit', [ProductController::class, 'edit'])->name('products.edit');
         Route::put('/produk/{product}', [ProductController::class, 'update'])->name('products.update');
         Route::patch('/produk/{product}/aktif', [ProductController::class, 'toggle'])->name('products.toggle');
+        Route::delete('/produk/{product}', [ProductController::class, 'destroy'])->name('products.destroy');
 
         Route::get('/stok', [StockController::class, 'index'])->name('stock.index');
         Route::post('/stok/masuk', [StockController::class, 'store'])->name('stock.store');
