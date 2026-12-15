@@ -227,7 +227,7 @@ class SuperAdminHardDeleteTest extends TestCase
         ]);
     }
 
-    public function test_super_admin_can_edit_completed_sale_and_recalculates_stock_lots_and_totals(): void
+    public function test_super_admin_can_edit_completed_sale_without_changing_stock_or_lots(): void
     {
         $superAdmin = User::factory()->create(['role' => User::ROLE_SUPER_ADMIN]);
         [$product, $unit, $lot] = $this->createProductWithStock(stok: 10, hargaBeli: 10000, hargaJual: 15000);
@@ -266,9 +266,9 @@ class SuperAdminHardDeleteTest extends TestCase
         $this->assertSame('Koreksi jumlah & metode', $sale->catatan);
         $this->assertSame('2026-12-10 14:30', $sale->created_at->format('Y-m-d H:i'));
 
-        // Stock & FIFO lot reflect new qty (10 - 5 = 5, not 7 - 5 = 2)
-        $this->assertEquals(5.0, (float) $product->fresh()->stok);
-        $this->assertEquals(5.0, (float) $lot->fresh()->qty_sisa);
+        // Stock & FIFO lot remain untouched (still 7.0)
+        $this->assertEquals(7.0, (float) $product->fresh()->stok);
+        $this->assertEquals(7.0, (float) $lot->fresh()->qty_sisa);
         $this->assertSame(1, StockMovement::where('catatan', $sale->invoice)->where('tipe', 'keluar')->count());
         $this->assertEquals(-5.0, (float) StockMovement::where('catatan', $sale->invoice)->where('tipe', 'keluar')->value('qty'));
     }
