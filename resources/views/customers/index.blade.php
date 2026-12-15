@@ -1,6 +1,6 @@
 @php
     $rp = fn ($n) => 'Rp' . number_format((float) $n, 0, ',', '.');
-    $isOwner = auth()->user()->role === 'owner';
+    $isOwner = auth()->user()->isOwnerOrAbove();
     $isKasbon = $filter === 'utang';
     $input = 'block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm shadow-sm placeholder:text-slate-400 focus:border-blue-700 focus:ring-blue-700';
     $tab = fn ($on) => $on

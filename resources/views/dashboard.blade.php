@@ -1,7 +1,7 @@
 <x-app-layout>
     @php
         $user = auth()->user();
-        $isOwner = $user->role === 'owner';
+        $isOwner = $user->isOwnerOrAbove();
         $rp = fn ($n) => 'Rp' . number_format((float) $n, 0, ',', '.');
         $fmt = fn ($n) => rtrim(rtrim(number_format((float) $n, 3, ',', '.'), '0'), ',');
         $hariPendek = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];

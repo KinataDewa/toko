@@ -13,8 +13,8 @@ class ProductController extends Controller
 {
     public function index(Request $request)
     {
-        // produk nonaktif hanya boleh dilihat pemilik
-        $arsip = $request->boolean('arsip') && $request->user()->role === 'owner';
+        // produk nonaktif hanya boleh dilihat pemilik / super admin
+        $arsip = $request->boolean('arsip') && $request->user()->isOwnerOrAbove();
 
         $products = Product::with(['units' => fn ($q) => $q->orderBy('isi'), 'units.prices', 'units.grosirPrices'])
             ->where('aktif', ! $arsip)

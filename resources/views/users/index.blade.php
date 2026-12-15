@@ -1,5 +1,6 @@
 @php
-    $roleLabel = ['owner' => 'Pemilik', 'kasir' => 'Kasir'];
+    $roleLabel = ['super_admin' => 'Super Admin', 'owner' => 'Pemilik', 'kasir' => 'Kasir'];
+    $viewerIsSuperAdmin = auth()->user()->isSuperAdmin();
 @endphp
 
 <x-app-layout>
@@ -7,7 +8,9 @@
         <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
                 <h1 class="text-2xl font-bold tracking-tight text-slate-900">Pengguna</h1>
-                <p class="text-sm text-slate-500">Kelola akun pemilik dan kasir.</p>
+                <p class="text-sm text-slate-500">
+                    {{ $viewerIsSuperAdmin ? 'Kelola akun super admin, pemilik, dan kasir.' : 'Kelola akun pemilik dan kasir.' }}
+                </p>
             </div>
             <a href="{{ route('users.create') }}"
                class="inline-flex items-center gap-2 rounded-xl bg-blue-800 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-900">
@@ -35,7 +38,15 @@
 
     <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         @foreach ($users as $u)
-            @php $self = $u->id === auth()->id(); @endphp
+            @php
+                $self = $u->id === auth()->id();
+                $canManage = ! $u->isSuperAdmin() || $viewerIsSuperAdmin;
+                $badgeClass = match ($u->role) {
+                    'super_admin' => 'bg-purple-700 text-white',
+                    'owner' => 'bg-blue-800 text-white',
+                    default => 'bg-slate-100 text-slate-700',
+                };
+            @endphp
             <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm {{ $u->is_active ? '' : 'bg-slate-50' }}">
                 <div class="flex items-start gap-3">
                     <span class="grid h-11 w-11 shrink-0 place-items-center rounded-full text-base font-semibold {{ $u->is_active ? 'bg-blue-100 text-blue-800' : 'bg-slate-200 text-slate-500' }}">
@@ -48,7 +59,7 @@
                         </div>
                         <div class="truncate text-sm text-slate-500">{{ $u->email }}</div>
                         <div class="mt-2 flex flex-wrap gap-1.5">
-                            <span class="rounded-md px-2 py-0.5 text-xs font-semibold {{ $u->role === 'owner' ? 'bg-blue-800 text-white' : 'bg-slate-100 text-slate-700' }}">
+                            <span class="rounded-md px-2 py-0.5 text-xs font-semibold {{ $badgeClass }}">
                                 {{ $roleLabel[$u->role] ?? $u->role }}
                             </span>
                             @if ($u->is_active)
@@ -60,20 +71,22 @@
                     </div>
                 </div>
 
-                <div class="mt-3 flex items-center justify-end gap-1 border-t border-slate-100 pt-3">
-                    <a href="{{ route('users.edit', $u) }}" class="rounded-lg px-3 py-1.5 text-sm font-medium text-blue-800 hover:bg-blue-50">Edit</a>
-                    @unless ($self)
-                        <form method="POST" action="{{ route('users.toggle', $u) }}"
-                              onsubmit="return confirm('{{ $u->is_active ? 'Nonaktifkan' : 'Aktifkan kembali' }} akun {{ $u->name }}?')">
-                            @csrf
-                            @method('PATCH')
-                            <button type="submit"
-                                    class="rounded-lg px-3 py-1.5 text-sm font-medium {{ $u->is_active ? 'text-red-600 hover:bg-red-50' : 'text-emerald-700 hover:bg-emerald-50' }}">
-                                {{ $u->is_active ? 'Nonaktifkan' : 'Aktifkan' }}
-                            </button>
-                        </form>
-                    @endunless
-                </div>
+                @if ($canManage)
+                    <div class="mt-3 flex items-center justify-end gap-1 border-t border-slate-100 pt-3">
+                        <a href="{{ route('users.edit', $u) }}" class="rounded-lg px-3 py-1.5 text-sm font-medium text-blue-800 hover:bg-blue-50">Edit</a>
+                        @unless ($self)
+                            <form method="POST" action="{{ route('users.toggle', $u) }}"
+                                  onsubmit="return confirm('{{ $u->is_active ? 'Nonaktifkan' : 'Aktifkan kembali' }} akun {{ $u->name }}?')">
+                                @csrf
+                                @method('PATCH')
+                                <button type="submit"
+                                        class="rounded-lg px-3 py-1.5 text-sm font-medium {{ $u->is_active ? 'text-red-600 hover:bg-red-50' : 'text-emerald-700 hover:bg-emerald-50' }}">
+                                    {{ $u->is_active ? 'Nonaktifkan' : 'Aktifkan' }}
+                                </button>
+                            </form>
+                        @endunless
+                    </div>
+                @endif
             </div>
         @endforeach
     </div>
